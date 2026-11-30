@@ -41,9 +41,10 @@ const RecipeUseCell = ({ item, onToggle, isPending }) => {
 // "Bahan Baku" tab: searchable, paged stock list. The page resets whenever
 // the tab is reopened or the search changes. "Ubah" only shows when
 // onEditCogs is given. Admins switch "Bahan Resep" (offered in the recipe
-// editors) per bahan. Staff throw bahan away with Buang (not those with
-// Bebas Stok); Riwayat Kerugian opens the write-offs. Tambah Bahan (onAdd,
-// admins) adds a bahan without stock.
+// editors) per bahan. Staff adjust a bahan with Penyesuaian Stok (Buang or
+// Stock Opname; not those with Bebas Stok); Riwayat Kerugian opens the
+// write-offs and Riwayat Opname the counts. Tambah Bahan (onAdd, admins) adds
+// a bahan without stock.
 const StockItemsPanel = ({
   stockItems,
   searchQuery,
@@ -55,6 +56,7 @@ const StockItemsPanel = ({
   recipeUsePendingId,
   onWaste,
   onShowWastes,
+  onShowOpnames,
   onAdd,
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
@@ -97,6 +99,13 @@ const StockItemsPanel = ({
             className="shrink-0 rounded-lg bg-[#333] px-4 py-2 text-sm font-bold text-[#f5f5f5] hover:bg-[#3a3a3a]"
           >
             Riwayat Kerugian
+          </button>
+          <button
+            type="button"
+            onClick={onShowOpnames}
+            className="shrink-0 rounded-lg bg-[#333] px-4 py-2 text-sm font-bold text-[#f5f5f5] hover:bg-[#3a3a3a]"
+          >
+            Riwayat Opname
           </button>
           {onAdd && (
             <button
@@ -200,9 +209,8 @@ const StockItemsPanel = ({
                       <button
                         type="button"
                         onClick={() => onWaste(item)}
-                        disabled={!(Number(item.stock) > 0)}
-                        title={Number(item.stock) > 0 ? "Catat bahan yang dibuang" : "Stok kosong"}
-                        className="whitespace-nowrap rounded-md border border-red-400/60 px-3 py-1 text-red-400 hover:bg-red-400/10 disabled:cursor-not-allowed disabled:opacity-40"
+                        title="Buang atau stock opname"
+                        className="whitespace-nowrap rounded-md border border-red-400/60 px-3 py-1 text-red-400 hover:bg-red-400/10"
                       >
                         Penyesuaian Stok
                       </button>

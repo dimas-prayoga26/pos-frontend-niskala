@@ -5,9 +5,11 @@ import { useSelector } from "react-redux";
 import { getSemiItems, getStockItems } from "../api";
 import usePreparedItemActions from "../hooks/usePreparedItemActions";
 import useStockItemActions from "../hooks/useStockItemActions";
+import useOpnameActions from "../hooks/useOpnameActions";
 import useWasteActions from "../hooks/useWasteActions";
 import AddStockItemDialog from "./stock/AddStockItemDialog";
 import DeleteStockItemDialog from "./stock/DeleteStockItemDialog";
+import OpnamesPanel from "./stock/OpnamesPanel";
 import PreparedHistoryDialog from "./stock/PreparedHistoryDialog";
 import PreparedItemDialog from "./stock/PreparedItemDialog";
 import PreparedItemsPanel from "./stock/PreparedItemsPanel";
@@ -32,8 +34,9 @@ const STOCK_TABS = [
 // (stock_supply_items: peralatan, perlengkapan, promosi, lain-lain). A new
 // bahan baku comes from Tambah Belanja, or without stock from Tambah Bahan
 // (admins), which also brings back a hidden bahan of the same name. Both tabs
-// have Buang per item (Modul 3, with a bukti foto) and a Riwayat Kerugian
-// button that shows that tab's own write-offs in place of the list.
+// have Penyesuaian Stok per item (Buang with a bukti foto, or Stock Opname)
+// and Riwayat Kerugian / Riwayat Opname buttons that show that tab's own
+// write-offs or counts in place of the list.
 // onRestock(items) takes the bahan baku a Catat Masak is short of to Belanja
 // Bahan. createItem ({ kind: "raw" | "semi", name }, from the menu form's
 // recipe search) opens with Tambah Bahan or Tambah Bahan Olahan for it.
@@ -41,7 +44,7 @@ const StockManagement = ({ onRestock, createItem }) => {
   const userRole = useSelector((state) => state.user.role);
   const isAdmin = userRole?.toLowerCase() === "admin";
   const [activeStockTab, setActiveStockTab] = useState(createItem?.kind === "semi" ? "semi" : "stock");
-  // The list, or its Riwayat Kerugian ("wastes").
+  // The list, or its Riwayat Kerugian ("wastes") or Riwayat Opname ("opnames").
   const [historyView, setHistoryView] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   // Tambah Bahan: null = closed, else { name, recipeOnly, returnTo }.
@@ -62,7 +65,7 @@ const StockManagement = ({ onRestock, createItem }) => {
   const [historyItem, setHistoryItem] = useState(null);
   // Bahan olahan whose Pengganti are being set.
   const [substitutesItem, setSubstitutesItem] = useState(null);
-  // { kind: "raw" | "semi", item } being thrown away.
+  // { kind: "raw" | "semi", item } in Penyesuaian Stok (Buang or Stock Opname).
   const [wasting, setWasting] = useState(null);
   const showTab = (tab) => {
     setActiveStockTab(tab);
@@ -111,6 +114,7 @@ const StockManagement = ({ onRestock, createItem }) => {
     onSubstitutesSaved: () => setSubstitutesItem(null),
   });
   const wasteActions = useWasteActions({ onWasted: () => setWasting(null) });
+  const opnameActions = useOpnameActions({ onRecorded: () => setWasting(null) });
 
   const { data: stockItemsRes, isError } = useQuery({
     queryKey: ["stock-items"],
@@ -191,6 +195,7 @@ const StockManagement = ({ onRestock, createItem }) => {
           onWaste={(item) => setWasting({ kind: "semi", item })}
           onDelete={setPendingDeleteSemiItem}
           onShowWastes={() => setHistoryView("wastes")}
+          onShowOpnames={() => setHistoryView("opnames")}
           onSubstitutes={setSubstitutesItem}
         />
       )}
@@ -213,6 +218,15 @@ const StockManagement = ({ onRestock, createItem }) => {
           onBack={() => setHistoryView(null)}
         />
       )}
+      {historyView === "opnames" && (
+        <OpnamesPanel
+          kind={activeStockTab === "semi" ? "semi" : "raw"}
+          isAdmin={isAdmin}
+          onUndo={opnameActions.undo}
+          isUndoing={opnameActions.isUndoing}
+          onBack={() => setHistoryView(null)}
+        />
+      )}
       {activeStockTab === "stock" && !historyView && (
         <StockItemsPanel
           stockItems={stockItems}
@@ -225,6 +239,7 @@ const StockManagement = ({ onRestock, createItem }) => {
           recipeUsePendingId={stockActions.recipeUsePendingId}
           onWaste={(item) => setWasting({ kind: "raw", item })}
           onShowWastes={() => setHistoryView("wastes")}
+          onShowOpnames={() => setHistoryView("opnames")}
           onAdd={isAdmin ? () => setAddingItem({ name: "", recipeOnly: false, returnTo: null }) : undefined}
         />
       )}
@@ -289,8 +304,10 @@ const StockManagement = ({ onRestock, createItem }) => {
           item={wasting.item}
           isAdmin={isAdmin}
           onSave={(payload) => wasteActions.waste(wasting.kind, wasting.item, payload)}
+          onCount={(payload) => opnameActions.record(wasting.kind, wasting.item, payload)}
           onCancel={() => setWasting(null)}
           isSaving={wasteActions.isWasting}
+          isCounting={opnameActions.isRecording}
         />
       )}
 

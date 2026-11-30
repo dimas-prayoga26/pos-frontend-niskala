@@ -7,8 +7,9 @@ const linkClass = "font-semibold text-[#d6c7ae] hover:text-[#f5f5f5]";
 
 // "Bahan Olahan" tab: items cooked in-house (Nasi, Sambal, ...). Portions come
 // from "Catat Masak"; selling a menu uses them like any stock item. Each row keeps
-// the daily actions (Catat Masak, Buang) apart from the rarer ones. The Riwayat
-// Kerugian button opens the thrown-away portions (WastesPanel).
+// the daily actions (Catat Masak, Penyesuaian Stok: Buang or Stock Opname)
+// apart from the rarer ones. Riwayat Kerugian opens the thrown-away portions
+// (WastesPanel), Riwayat Opname the counts (OpnamesPanel).
 const PreparedItemsPanel = ({
   preparedItems,
   isAdmin,
@@ -19,6 +20,7 @@ const PreparedItemsPanel = ({
   onWaste,
   onDelete,
   onShowWastes,
+  onShowOpnames,
   onSubstitutes,
 }) => (
   <div className="rounded-lg bg-[#1f1f1f] p-4">
@@ -35,6 +37,13 @@ const PreparedItemsPanel = ({
           className="rounded-lg bg-[#333] px-4 py-2 text-sm font-bold text-[#f5f5f5] hover:bg-[#3a3a3a]"
         >
           Riwayat Kerugian
+        </button>
+        <button
+          type="button"
+          onClick={onShowOpnames}
+          className="rounded-lg bg-[#333] px-4 py-2 text-sm font-bold text-[#f5f5f5] hover:bg-[#3a3a3a]"
+        >
+          Riwayat Opname
         </button>
         {isAdmin && (
           <button
@@ -69,7 +78,6 @@ const PreparedItemsPanel = ({
             // last cooking's cost while portions of an earlier one are left.
             const mixesEarlierCooking =
               lastProduction && Number(item.stock) > 0 && Number(item.averageCost) !== Number(lastProduction.unitCost);
-            const hasStock = Number(item.stock) > 0;
 
             return (
               <tr key={item.id || item._id} className="border-b border-gray-600 align-top hover:bg-[#2a2a2a]">
@@ -179,9 +187,8 @@ const PreparedItemsPanel = ({
                       <button
                         type="button"
                         onClick={() => onWaste(item)}
-                        disabled={!hasStock}
-                        title={hasStock ? "Catat porsi yang dibuang" : "Stok kosong"}
-                        className="whitespace-nowrap rounded-md border border-red-400/60 px-3 py-1.5 font-semibold text-red-400 hover:bg-red-400/10 disabled:cursor-not-allowed disabled:opacity-40"
+                        title="Buang atau stock opname"
+                        className="whitespace-nowrap rounded-md border border-red-400/60 px-3 py-1.5 font-semibold text-red-400 hover:bg-red-400/10"
                       >
                         Penyesuaian Stok
                       </button>

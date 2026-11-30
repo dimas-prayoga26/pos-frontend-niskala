@@ -16,16 +16,19 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   deleteSemiProduction: vi.fn(),
   deleteSemiWaste: vi.fn(),
   deleteStockItem: vi.fn(),
+  deleteStockOpname: vi.fn(),
   deleteStockWaste: vi.fn(),
   getPurchases: vi.fn(),
   getSemiItems: vi.fn(),
   getSemiProductions: vi.fn(),
   getShoppingSuppliers: vi.fn(),
   getStockItems: vi.fn(),
+  getStockOpnames: vi.fn(),
   getStockWastes: vi.fn(),
   getSupplyItems: vi.fn(),
   recordSemiProduction: vi.fn(),
   recordSemiWaste: vi.fn(),
+  recordStockOpname: vi.fn(),
   recordStockWaste: vi.fn(),
   saveSemiStandard: vi.fn(),
   saveSemiSubstitutes: vi.fn(),
@@ -111,6 +114,7 @@ describe("stock management", () => {
     api.getStockItems.mockResolvedValue({ data: { data: items } });
     api.getSemiItems.mockResolvedValue({ data: { data: [nasi] } });
     api.getStockWastes.mockResolvedValue({ data: { data: { wastes: [], dailyTotals: [] } } });
+    api.getStockOpnames.mockResolvedValue({ data: { data: { opnames: [], dailyTotals: [] } } });
     receiptImages.compressReceiptImage.mockImplementation(async (file) => file);
     URL.createObjectURL = vi.fn((file) => `blob:${file.name}`);
     URL.revokeObjectURL = vi.fn();
@@ -118,17 +122,161 @@ describe("stock management", () => {
     api.getShoppingSuppliers.mockResolvedValue({ data: { data: [] } });
   });
 
-  it("has no Stock Opname or Riwayat Opname on either tab", async () => {
+  it("counts a bahan baku in Penyesuaian Stok → Stock Opname, the selisih at its value", async () => {
+    api.recordStockOpname.mockResolvedValue({ data: { success: true, message: "Stock opname disimpan." } });
+    renderWithProviders(<StockManagement />, { preloadedState: asAdmin });
+
+    fireEvent.click(within(await findRow("Susu Segar")).getByRole("button", { name: "Penyesuaian Stok" }));
+    const dialog = screen.getByRole("form", { name: "Form penyesuaian stok" });
+    const modes = within(dialog).getByRole("group", { name: "Jenis penyesuaian" });
+    // With stock on hand it opens on Buang.
+    expect(within(modes).getByRole("button", { name: "Buang" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(modes).getByRole("button", { name: "Stock Opname" }));
+    expect(within(modes).getByRole("button", { name: "Stock Opname" })).toHaveAttribute("aria-pressed", "true");
+    expect(dialog).toHaveTextContent("Stok fisik (ml)");
+    expect(dialog).not.toHaveTextContent("Foto bukti");
+
+    const count = within(dialog).getByPlaceholderText("Hasil hitung di gudang");
+    const selisih = within(dialog).getByLabelText("Selisih");
+    const save = within(dialog).getByRole("button", { name: "Simpan" });
+    expect(save).toBeDisabled();
+    fireEvent.change(count, { target: { value: "abc" } });
+    expect(selisih).toHaveTextContent("Isi angka 0 atau lebih");
+    expect(save).toBeDisabled();
+    fireEvent.change(count, { target: { value: "800" } });
+    expect(selisih).toHaveTextContent("Sama dengan sistem");
+    // 100 of 800 ml worth Rp 20.488: Rp 2.561 gone.
+    fireEvent.change(count, { target: { value: "700" } });
+    expect(selisih).toHaveTextContent("kurang 100 ml · -Rp 2.561");
+    fireEvent.change(within(dialog).getByPlaceholderText("Opsional"), { target: { value: "opname mingguan" } });
+    fireEvent.click(save);
+
+    await waitFor(() =>
+      expect(api.recordStockOpname.mock.calls[0][0]).toEqual({
+        kind: "raw",
+        counts: [{ itemId: 1, actualStock: 700 }],
+        note: "opname mingguan",
+      })
+    );
+    expect(await screen.findByText("Stock opname disimpan.")).toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Form penyesuaian stok" })).not.toBeInTheDocument();
+  });
+
+  it("opens Penyesuaian Stok of a stock at 0 or below on Stock Opname, nothing to throw away", async () => {
+    api.getStockItems.mockResolvedValue({
+      data: { data: [stockItem(5, { name: "Box", stock: -1, stockValue: 0, averageCost: 1028, status: "HARUS ORDER" })] },
+    });
+    api.recordStockOpname.mockResolvedValue({ data: { success: true, message: "Stock opname disimpan." } });
+    renderWithProviders(<StockManagement />, { preloadedState: asCashier });
+
+    const button = within(await findRow("Box")).getByRole("button", { name: "Penyesuaian Stok" });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    const dialog = screen.getByRole("form", { name: "Form penyesuaian stok" });
+    expect(dialog).toHaveTextContent("Sisa stok: -1 pcs");
+    const modes = within(dialog).getByRole("group", { name: "Jenis penyesuaian" });
+    expect(within(modes).getByRole("button", { name: "Stock Opname" })).toHaveAttribute("aria-pressed", "true");
+
+    // 30 counted: 31 more than the system, at the latest cost.
+    fireEvent.change(within(dialog).getByPlaceholderText("Hasil hitung di gudang"), { target: { value: "30" } });
+    expect(within(dialog).getByLabelText("Selisih")).toHaveTextContent("lebih 31 pcs · +Rp 30.840");
+
+    fireEvent.click(within(modes).getByRole("button", { name: "Buang" }));
+    expect(dialog).toHaveTextContent("Stok habis, tidak ada yang bisa dibuang.");
+    expect(within(dialog).getByPlaceholderText("Contoh: 5")).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Simpan" })).toBeDisabled();
+
+    fireEvent.click(within(modes).getByRole("button", { name: "Stock Opname" }));
+    fireEvent.change(within(dialog).getByPlaceholderText("Hasil hitung di gudang"), { target: { value: "30" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    await waitFor(() =>
+      expect(api.recordStockOpname.mock.calls[0][0]).toEqual({
+        kind: "raw",
+        counts: [{ itemId: 5, actualStock: 30 }],
+        note: "",
+      })
+    );
+  });
+
+  it("counts bahan olahan in portions", async () => {
+    api.recordStockOpname.mockResolvedValue({ data: { success: true, message: "Stock opname disimpan." } });
+    renderWithProviders(<StockManagement />, { preloadedState: asCashier });
+
+    await findRow("Susu Segar");
+    fireEvent.click(screen.getByRole("button", { name: "Bahan Olahan" }));
+    fireEvent.click(within(await findRow("Nasi")).getByRole("button", { name: "Penyesuaian Stok" }));
+    const dialog = screen.getByRole("form", { name: "Form penyesuaian stok" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Stock Opname" }));
+    expect(dialog).toHaveTextContent("Stok fisik (porsi)");
+    // 3 of 78 portions worth Rp 68.250: Rp 2.625.
+    fireEvent.change(within(dialog).getByPlaceholderText("Hasil hitung di gudang"), { target: { value: "75" } });
+    expect(within(dialog).getByLabelText("Selisih")).toHaveTextContent("kurang 3 porsi · -Rp 2.625");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() =>
+      expect(api.recordStockOpname.mock.calls[0][0]).toEqual({
+        kind: "semi",
+        counts: [{ itemId: 20, actualStock: 75 }],
+        note: "",
+      })
+    );
+  });
+
+  it("lists the Riwayat Opname of its tab and lets admins undo the latest count of an item", async () => {
+    const today = getJakartaDateKey();
+    const opname = (id, itemId, itemName, systemStock, actualStock, cost, unit = "ml") => ({
+      id,
+      kind: "raw",
+      itemId,
+      itemName,
+      opnameDate: today,
+      systemStock,
+      actualStock,
+      difference: systemStock - actualStock,
+      unit,
+      cost,
+      note: "",
+      userName: "Kasir",
+      createdAt: `${today} 09:00:00`,
+    });
+    api.getStockOpnames.mockResolvedValue({
+      data: {
+        data: {
+          opnames: [
+            opname(5, 1, "Susu Segar", 700, 650, 1280),
+            opname(4, 3, "Bahan 03", 10, 12, -2000, "pcs"),
+            opname(3, 1, "Susu Segar", 800, 700, 2561),
+          ],
+          dailyTotals: [{ date: today, cost: 1841, entries: 3 }],
+        },
+      },
+    });
+    api.deleteStockOpname.mockResolvedValue({ data: { success: true } });
     renderWithProviders(<StockManagement />, { preloadedState: asAdmin });
 
     await findRow("Susu Segar");
-    expect(screen.queryByRole("button", { name: "Stock Opname" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Riwayat Opname" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Riwayat Opname" }));
+    const history = screen.getByRole("region", { name: "Riwayat opname" });
+    await waitFor(() => expect(api.getStockOpnames).toHaveBeenCalledWith({ kind: "raw" }));
+    const rows = await within(history).findAllByText("Susu Segar");
+    expect(rows[0].closest("tr")).toHaveTextContent("700 ml650 mlkurang 50 ml");
+    expect(within(history).getByText("Bahan 03").closest("tr")).toHaveTextContent("lebih 2 pcs");
+    expect(within(history).getByText("Bahan 03").closest("tr")).toHaveTextContent("+Rp 2.000");
+    expect(within(history).getByRole("list", { name: "Total nilai selisih" })).toHaveTextContent("Hari ini-Rp 1.841");
 
+    // Only the latest count of each item can be undone.
+    expect(within(rows[1].closest("tr")).queryByRole("button", { name: "Batalkan" })).not.toBeInTheDocument();
+    fireEvent.click(within(rows[0].closest("tr")).getByRole("button", { name: "Batalkan" }));
+    fireEvent.click(within(history).getByRole("button", { name: "Ya, batalkan" }));
+    await waitFor(() => expect(api.deleteStockOpname.mock.calls[0][0]).toEqual({ kind: "raw", id: 5 }));
+
+    fireEvent.click(within(history).getByRole("button", { name: "Kembali" }));
+    expect(await findRow("Susu Segar")).toBeInTheDocument();
+
+    // Bahan Olahan has its own.
     fireEvent.click(screen.getByRole("button", { name: "Bahan Olahan" }));
-    expect(await findRow("Nasi")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Stock Opname" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Riwayat Opname" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Riwayat Opname" }));
+    await waitFor(() => expect(api.getStockOpnames).toHaveBeenCalledWith({ kind: "semi" }));
   });
 
   it("has no Lainnya tab: barang Lainnya are seen in Belanja", async () => {

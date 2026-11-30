@@ -236,6 +236,60 @@ describe("menu delete", () => {
   });
 });
 
+describe("menu deskripsi", () => {
+  beforeEach(() => {
+    api.getCategories.mockResolvedValue({ data: { data: [{ id: 1, name: "Kopi", isActive: true }] } });
+    api.getMenuItems.mockResolvedValue({
+      data: {
+        data: [
+          {
+            id: 7,
+            name: "Kopi Susu",
+            categoryId: 1,
+            regularPrice: 18000,
+            isAvailable: true,
+            imagePath: "/uploads/menu/kopi-susu.jpg",
+            description: "Espresso dan susu segar.",
+          },
+        ],
+      },
+    });
+    api.getSemiItems.mockResolvedValue({ data: { data: [] } });
+    api.getStockItems.mockResolvedValue({ data: { data: [] } });
+    api.updateMenuItem.mockResolvedValue({ data: { success: true } });
+  });
+
+  it("edits a menu's optional description, right above Status", async () => {
+    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Menu Items" }));
+    const row = (await screen.findByText("Kopi Susu")).closest("tr");
+    fireEvent.click(within(row).getByRole("button", { name: "Ubah" }));
+
+    const description = screen.getByLabelText(/^Deskripsi/);
+    expect(description.closest("label")).toHaveTextContent("Deskripsi (opsional)");
+    expect(description).toHaveValue("Espresso dan susu segar.");
+    // The field after Upload Image is Deskripsi, then Status.
+    expect(description.closest("label").nextElementSibling).toHaveTextContent(/^Status/);
+
+    fireEvent.change(description, { target: { value: "  Espresso, susu segar, gula aren.  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(api.updateMenuItem).toHaveBeenCalled());
+    expect(api.updateMenuItem.mock.calls[0][0]).toMatchObject({
+      menuItemId: 7,
+      description: "Espresso, susu segar, gula aren.",
+    });
+  });
+
+  it("starts a new menu with an empty description", async () => {
+    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Menu Items" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tambah Menu" }));
+    expect(screen.getByLabelText(/^Deskripsi/)).toHaveValue("");
+  });
+});
+
 describe("categories", () => {
   beforeEach(() => {
     api.getMenuItems.mockResolvedValue({ data: { data: [] } });

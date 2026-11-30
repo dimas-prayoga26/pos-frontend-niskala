@@ -134,8 +134,10 @@ const emptyMenuForm = {
   loyaltyRewardId: "",
   imageFile: null,
   imagePath: "",
+  description: "",
 };
 
+const MENU_DESCRIPTION_MAX_LENGTH = 1000;
 const ITEMS_PER_PAGE = 10;
 const HIDE_AUTO_HPP_FIELD = true;
 
@@ -1247,6 +1249,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
       loyaltyRewardId: isLoyaltyPromo ? menuForm.loyaltyRewardId : "",
       imageFile: menuForm.imageFile,
       imagePath: menuForm.imagePath.trim(),
+      description: menuForm.description.trim(),
       isAvailable: Boolean(menuForm.isAvailable),
     });
   };
@@ -1333,6 +1336,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
       bundleItems,
       imageFile: null,
       imagePath: item.imagePath || "",
+      description: item.description || "",
     });
   };
 
@@ -2233,6 +2237,17 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                 </span>
               ) : null}
             </div>
+            <label className="mt-4 block text-sm font-semibold text-[#ababab]">
+              Deskripsi <OptionalTag />
+              <textarea
+                value={menuForm.description}
+                onChange={(event) => updateMenuForm("description", event.target.value)}
+                maxLength={MENU_DESCRIPTION_MAX_LENGTH}
+                rows={3}
+                placeholder="Espresso dengan susu segar dan gula aren"
+                className="mt-2 w-full resize-y rounded-lg bg-[#262626] px-4 py-3 text-sm text-[#f5f5f5] outline-none"
+              />
+            </label>
             <label className="mt-4 block text-sm font-semibold text-[#ababab]">
               Status
               <div className="mt-2">

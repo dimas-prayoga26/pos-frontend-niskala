@@ -104,7 +104,14 @@ const buildHandlers = (queryClient) => {
   return {
     "orders:changed": invalidate("orders"),
     "menu:changed": invalidate("categories", "menu-items", "orders"),
-    "stock:changed": invalidate("stock-items", "semi-items", "stock-wastes", "supply-items", "purchase-summary"),
+    "stock:changed": invalidate(
+      "stock-items",
+      "semi-items",
+      "stock-wastes",
+      "stock-opnames",
+      "supply-items",
+      "purchase-summary"
+    ),
     // Purchases also move the saldo of their payment source.
     "shopping:changed": invalidate(
       "purchases",
