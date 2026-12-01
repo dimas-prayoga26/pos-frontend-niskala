@@ -165,7 +165,8 @@ const LoyaltyStatus = ({ phone, claim = null, onClaimDone }) => {
   if (!loyalty || loyalty.program_active === false) return null;
 
   const minimum = Number(loyalty.stamp_min_order_total) || 0;
-  const minimumNote = minimum > 1 ? `Stamp untuk order min. ${formatCurrency(minimum)}` : "";
+  // Bundling earns no stamp (loyalty app): it does not count toward it.
+  const minimumNote = minimum > 1 ? `Stamp untuk order min. ${formatCurrency(minimum)} di luar bundling` : "";
 
   if (!loyalty.registered) {
     return (

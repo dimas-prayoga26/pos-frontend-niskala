@@ -84,7 +84,7 @@ export default function PromoProgramSettings({ onEditMenu = null, disabled = fal
       icon={<MdRedeem size={20} />}
       title={program.name}
       subtitle={[
-        `1 stamp per nota ≥ ${formatCurrency(rules.min_order_total || 0)}`,
+        `1 stamp per nota ≥ ${formatCurrency(rules.min_order_total || 0)} di luar bundling`,
         rules.max_stamps_per_day ? `maks ${rules.max_stamps_per_day} stamp/hari` : null,
         rules.stamps_per_card ? `${rules.stamps_per_card} stamp per kartu` : null,
       ]

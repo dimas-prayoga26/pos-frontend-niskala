@@ -35,7 +35,7 @@ describe("LoyaltyStatus", () => {
     renderWithProviders(<LoyaltyStatus phone="083123555526" />);
 
     const note = await findText("Nomor baru");
-    expect(note.textContent.replace(/\s/g, " ")).toBe("Nomor baru · Stamp untuk order min. Rp 100.000");
+    expect(note.textContent.replace(/\s/g, " ")).toBe("Nomor baru · Stamp untuk order min. Rp 100.000 di luar bundling");
     expect(note).toHaveClass("text-green-400");
   });
 
@@ -101,7 +101,7 @@ describe("LoyaltyStatus", () => {
     expect(box).not.toHaveClass("text-green-400");
     expect(screen.getByText("3/10 stamp")).toBeInTheDocument();
     expect(screen.getByText("2 stamp lagi · Minuman gratis")).toBeInTheDocument();
-    expect(screen.getByText("Stamp untuk order min. Rp 100.000", { normalizer: (text) => text.replace(/\s/g, " ") })).toBeInTheDocument();
+    expect(screen.getByText("Stamp untuk order min. Rp 100.000 di luar bundling", { normalizer: (text) => text.replace(/\s/g, " ") })).toBeInTheDocument();
   });
 
   it("says when the number already had its stamp today", async () => {

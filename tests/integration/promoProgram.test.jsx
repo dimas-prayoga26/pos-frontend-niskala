@@ -66,7 +66,7 @@ describe("program promo", () => {
 
     expect(within(card).getByRole("switch", { name: "Stamp Card" })).toHaveAttribute("aria-checked", "true");
     expect(
-      within(card).getByText("1 stamp per nota ≥ Rp 100.000 · maks 1 stamp/hari · 10 stamp per kartu", {
+      within(card).getByText("1 stamp per nota ≥ Rp 100.000 di luar bundling · maks 1 stamp/hari · 10 stamp per kartu", {
         normalizer: (text) => text.replace(/\s/g, " "),
       })
     ).toBeInTheDocument();
