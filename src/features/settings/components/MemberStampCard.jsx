@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSelector } from "react-redux";
 import { getLoyaltyMembers, getLoyaltyRedemptions, getLoyaltyStamps } from "../api";
 import { formatJakartaReceiptDate, formatJakartaReceiptDateTime } from "../../../shared/lib/dates";
+import { OrderLookupDialog } from "../../orders";
 import ResetPinDialog from "./ResetPinDialog";
 
 const PER_PAGE = 20;
@@ -19,6 +20,24 @@ const CustomerCell = ({ customer }) => (
   <td className={cellClass}>
     <span className="block font-semibold">{localPhone(customer?.phone)}</span>
     <span className="text-xs text-[#ababab]">{[customer?.code, customer?.name].filter(Boolean).join(" · ")}</span>
+  </td>
+);
+
+// The nota of a stamp or a reward: click it to see what was ordered. Without
+// an order (or once its order is gone from the POS) only its text.
+const NotaCell = ({ order, empty, onOpen }) => (
+  <td className={`${cellClass} whitespace-nowrap`}>
+    {order?.id ? (
+      <button
+        type="button"
+        onClick={() => onOpen(order.id)}
+        className="font-semibold text-[#d6c9b6] underline-offset-4 hover:underline"
+      >
+        {orderCode(order)}
+      </button>
+    ) : (
+      orderCode(order) || empty
+    )}
   </td>
 );
 
@@ -116,7 +135,7 @@ const VIEWS = [
     total: (count) => `${count} stamp diberikan`,
     empty: "Belum ada stamp yang diberikan.",
     columns: ["Waktu", "Pelanggan", "Stamp", "Nota", "Kasir"],
-    renderRow: (row) => (
+    renderRow: (row, { openOrder }) => (
       <>
         <td className={`${cellClass} whitespace-nowrap`}>{formatJakartaReceiptDateTime(row.stamped_at)}</td>
         <CustomerCell customer={row.customer} />
@@ -125,9 +144,7 @@ const VIEWS = [
           <span className="text-xs text-[#ababab]">{row.card_number}</span>
         </td>
         {/* Given without an order (loyalty:give-stamps): no nota. */}
-        <td className={`${cellClass} whitespace-nowrap`}>
-          {orderCode(row.order) || <span className="text-[#ababab]">Tanpa nota</span>}
-        </td>
+        <NotaCell order={row.order} empty={<span className="text-[#ababab]">Tanpa nota</span>} onOpen={openOrder} />
         <td className={cellClass}>{row.cashier || "-"}</td>
       </>
     ),
@@ -140,7 +157,7 @@ const VIEWS = [
     total: (count) => `${count} hadiah ditukar`,
     empty: "Belum ada hadiah yang ditukar.",
     columns: ["Waktu", "Pelanggan", "Hadiah", "Menu", "Nota", "Kasir"],
-    renderRow: (row) => (
+    renderRow: (row, { openOrder }) => (
       <>
         <td className={`${cellClass} whitespace-nowrap`}>{formatJakartaReceiptDateTime(row.redeemed_at)}</td>
         <CustomerCell customer={row.customer} />
@@ -148,7 +165,7 @@ const VIEWS = [
           Stamp ke-{row.reward?.stamps} · {row.reward?.label}
         </td>
         <td className={cellClass}>{row.menu_name || "-"}</td>
-        <td className={`${cellClass} whitespace-nowrap`}>{orderCode(row.order) || "-"}</td>
+        <NotaCell order={row.order} empty="-" onOpen={openOrder} />
         <td className={cellClass}>{row.cashier || "-"}</td>
       </>
     ),
@@ -163,6 +180,8 @@ export default function MemberStampCard() {
   // The member whose Reset PIN waits for its confirmation.
   const [pinMember, setPinMember] = useState(null);
   const closePinDialog = useCallback(() => setPinMember(null), []);
+  // The order of the nota clicked (Stamp Masuk, Hadiah).
+  const [orderId, setOrderId] = useState(null);
   const view = VIEWS.find((candidate) => candidate.key === viewKey);
   // Aksi (Reset PIN): admins only, on the Member tab.
   const isAdmin = useSelector((state) => state.user?.role)?.toLowerCase() === "admin";
@@ -243,7 +262,7 @@ export default function MemberStampCard() {
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} className="border-t border-[#333]">
-                {view.renderRow(row)}
+                {view.renderRow(row, { openOrder: setOrderId })}
                 {showActions && (
                   <td className={cellClass}>
                     {/* own_pin false: still the first PIN, nothing to reset. */}
@@ -303,6 +322,8 @@ export default function MemberStampCard() {
           </button>
         </div>
       )}
+
+      {orderId && <OrderLookupDialog orderId={orderId} onClose={() => setOrderId(null)} />}
 
       {pinMember && (
         <ResetPinDialog member={pinMember} phone={localPhone(pinMember.customer?.phone)} onClose={closePinDialog} />

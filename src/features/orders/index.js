@@ -10,3 +10,4 @@ export {
   isCrewOrder,
 } from "./utils/orderMetrics";
 export { default as OrdersPage } from "./pages/OrdersPage";
+export { default as OrderLookupDialog } from "./components/OrderLookupDialog";

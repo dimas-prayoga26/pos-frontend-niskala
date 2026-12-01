@@ -3,5 +3,6 @@
 export {
   addCateringPayment,
   deleteOrder,
+  getOrder,
   getOrders,
 } from "../../https";

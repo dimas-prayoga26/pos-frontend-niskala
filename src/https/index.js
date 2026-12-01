@@ -54,6 +54,7 @@ export const addOrder = (data) => axiosWrapper.post("/api/order/", data);
 export const createThermalPrintUrl = ({ orderId, payload }) =>
   axiosWrapper.post(`/api/order/${orderId}/thermal-print-url`, { payload });
 export const getOrders = () => axiosWrapper.get("/api/order");
+export const getOrder = (orderId) => axiosWrapper.get(`/api/order/${orderId}`);
 export const getOrderCustomerName = (phone) =>
   axiosWrapper.get("/api/order/customer-name", { params: { phone } });
 export const getOrderCustomerSuggestions = (prefix, signal) =>

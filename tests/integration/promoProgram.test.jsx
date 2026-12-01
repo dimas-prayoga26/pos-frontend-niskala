@@ -11,6 +11,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   getLoyaltyRedemptions: vi.fn(),
   getLoyaltyStamps: vi.fn(),
   getMenuItems: vi.fn(),
+  getOrder: vi.fn(),
   getOrderPlatforms: vi.fn(),
   resetLoyaltyMemberPin: vi.fn(),
   updateLoyaltyProgram: vi.fn(),
@@ -229,6 +230,57 @@ describe("program promo", () => {
       expect(within(dialog).getByText("2 stamp diberikan")).toBeInTheDocument();
       expect(api.getLoyaltyStamps).toHaveBeenCalledWith({ page: 1, perPage: 20, q: "" });
       expect(api.getLoyaltyRedemptions).not.toHaveBeenCalled();
+    });
+
+    it("opens the order of a nota, only to look at: what was ordered, no Print", async () => {
+      api.getOrder.mockReset();
+      api.getOrder.mockResolvedValue(
+        answer({
+          id: 88,
+          orderId: "NSK-88",
+          orderType: "Offline",
+          paymentMethod: "Tunai",
+          note: "Nota demo",
+          customerDetails: { name: "Budi", phone: "081234567890" },
+          items: [
+            { id: 1, name: "Aren Latte", quantity: 2, price: 50000 },
+            { id: 2, name: "Promo loyalty 10 stamp", quantity: 1, price: 0, discountPercent: 100 },
+          ],
+          bills: { total: 50000, tax: 0, totalWithTax: 50000 },
+        })
+      );
+      const region = await openStamps();
+
+      const nota = await within(region).findByRole("button", { name: "NSK-88" });
+      // Tanpa nota (no order) is not a link.
+      expect(within(region).getByText("Tanpa nota").closest("button")).toBeNull();
+      fireEvent.click(nota);
+
+      // "Memuat nota..." first, then the order.
+      expect(await screen.findByText("Aren Latte")).toBeInTheDocument();
+      const details = screen.getByRole("dialog", { name: "Order Details" });
+      expect(api.getOrder).toHaveBeenCalledWith(88);
+      expect(details).toHaveTextContent("Order ID: NSK-88");
+      expect(details).toHaveTextContent("No. HP: 081234567890");
+      expect(details).toHaveTextContent("Nota demo");
+      expect(details).toHaveTextContent("Diskon 100%");
+      expect(details).toHaveTextContent("TotalRp 50.000");
+      expect(within(details).queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
+
+      fireEvent.click(within(details).getByRole("button", { name: "Close" }));
+      expect(screen.queryByRole("dialog", { name: "Order Details" })).not.toBeInTheDocument();
+    });
+
+    it("says when the order of a reward's nota is gone", async () => {
+      api.getOrder.mockReset();
+      api.getOrder.mockRejectedValue({ response: { status: 404, data: { message: "Order not found!" } } });
+      const region = await openHistory();
+
+      fireEvent.click(await within(region).findByRole("button", { name: "NSK-90" }));
+
+      const details = await screen.findByRole("dialog", { name: "Order Details" });
+      expect(await within(details).findByRole("alert")).toHaveTextContent("Nota tidak ditemukan.");
+      expect(api.getOrder).toHaveBeenCalledWith(90);
     });
 
     it("says when no stamp was given yet", async () => {
