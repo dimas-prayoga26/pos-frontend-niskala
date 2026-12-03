@@ -7,7 +7,6 @@ import usePreparedItemActions from "../hooks/usePreparedItemActions";
 import useStockItemActions from "../hooks/useStockItemActions";
 import useOpnameActions from "../hooks/useOpnameActions";
 import useWasteActions from "../hooks/useWasteActions";
-import AddStockItemDialog from "./stock/AddStockItemDialog";
 import DeleteStockItemDialog from "./stock/DeleteStockItemDialog";
 import OpnamesPanel from "./stock/OpnamesPanel";
 import PreparedHistoryDialog from "./stock/PreparedHistoryDialog";
@@ -16,6 +15,7 @@ import PreparedItemsPanel from "./stock/PreparedItemsPanel";
 import PreparedProductionDialog from "./stock/PreparedProductionDialog";
 import SemiSubstitutesDialog from "./stock/SemiSubstitutesDialog";
 import StockCogsDialog from "./stock/StockCogsDialog";
+import StockItemDialog from "./stock/StockItemDialog";
 import StockItemsPanel from "./stock/StockItemsPanel";
 import WasteDialog from "./stock/WasteDialog";
 import WastesPanel from "./stock/WastesPanel";
@@ -33,7 +33,9 @@ const STOCK_TABS = [
 // the separate "Belanja" menu, which also shows the barang Lainnya
 // (stock_supply_items: peralatan, perlengkapan, promosi, lain-lain). A new
 // bahan baku comes from Tambah Belanja, or without stock from Tambah Bahan
-// (admins), which also brings back a hidden bahan of the same name. Both tabs
+// (admins), which also brings back a hidden bahan of the same name; Edit
+// (admins) changes a bahan baku's nama, kategori, satuan, minimum and Bahan
+// Resep. Both tabs
 // have Penyesuaian Stok per item (Buang with a bukti foto, or Stock Opname)
 // and Riwayat Kerugian / Riwayat Opname buttons that show that tab's own
 // write-offs or counts in place of the list.
@@ -53,6 +55,8 @@ const StockManagement = ({ onRestock, createItem }) => {
   const [addingItem, setAddingItem] = useState(
     createItem?.kind === "raw" ? { name: createItem.name, recipeOnly: true, returnTo: null } : null
   );
+  // Bahan baku in Edit Bahan.
+  const [editingItem, setEditingItem] = useState(null);
   const [pendingDeleteItem, setPendingDeleteItem] = useState(null);
   const [pendingDeleteSemiItem, setPendingDeleteSemiItem] = useState(null);
   const [editingCogsItem, setEditingCogsItem] = useState(null);
@@ -104,6 +108,7 @@ const StockManagement = ({ onRestock, createItem }) => {
   };
   const stockActions = useStockItemActions({
     onCreated: closeAddItem,
+    onUpdated: () => setEditingItem(null),
     onDeleted: () => setPendingDeleteItem(null),
     onCogsSaved: () => setEditingCogsItem(null),
   });
@@ -135,6 +140,7 @@ const StockManagement = ({ onRestock, createItem }) => {
   const semiItems = semiItemsRes?.data?.data || [];
   const isDialogOpen = Boolean(
     addingItem ||
+      editingItem ||
       pendingDeleteItem ||
       pendingDeleteSemiItem ||
       editingCogsItem ||
@@ -241,17 +247,29 @@ const StockManagement = ({ onRestock, createItem }) => {
           onShowWastes={() => setHistoryView("wastes")}
           onShowOpnames={() => setHistoryView("opnames")}
           onAdd={isAdmin ? () => setAddingItem({ name: "", recipeOnly: false, returnTo: null }) : undefined}
+          onEdit={isAdmin ? setEditingItem : undefined}
         />
       )}
 
       {isAdmin && addingItem && (
-        <AddStockItemDialog
+        <StockItemDialog
           stockItems={stockItems}
           initialName={addingItem.name}
           recipeOnly={addingItem.recipeOnly}
           onSave={stockActions.createItem}
           onCancel={() => closeAddItem(null)}
           isSaving={stockActions.isCreating}
+        />
+      )}
+
+      {isAdmin && editingItem && (
+        <StockItemDialog
+          key={editingItem.id || editingItem._id}
+          item={editingItem}
+          stockItems={stockItems}
+          onSave={(payload) => stockActions.updateItem(editingItem, payload)}
+          onCancel={() => setEditingItem(null)}
+          isSaving={stockActions.isUpdating}
         />
       )}
 

@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
-import { addStockItem, deleteStockItem, updateStockCogs, updateStockRecipeUse } from "../api";
+import { addStockItem, deleteStockItem, updateStockCogs, updateStockItem, updateStockRecipeUse } from "../api";
 
 // Admin actions on stock items. Callers pass onSuccess to close their dialog.
-const useStockItemActions = ({ onCreated, onDeleted, onCogsSaved }) => {
+const useStockItemActions = ({ onCreated, onUpdated, onDeleted, onCogsSaved }) => {
   const queryClient = useQueryClient();
   const refreshStockItems = () => {
     queryClient.invalidateQueries({ queryKey: ["stock-items"] });
@@ -22,6 +22,20 @@ const useStockItemActions = ({ onCreated, onDeleted, onCogsSaved }) => {
     },
     onError: (error) => {
       enqueueSnackbar(error?.response?.data?.message || "Gagal menambahkan bahan.", { variant: "error" });
+    },
+  });
+  // Edit Bahan; a new satuan converts the bahan, so menus (HPP) and Belanja follow.
+  const updateMutation = useMutation({
+    mutationFn: updateStockItem,
+    onSuccess: (response) => {
+      refreshStockItems();
+      queryClient.invalidateQueries({ queryKey: ["semi-items"] });
+      queryClient.invalidateQueries({ queryKey: ["menu-items"] });
+      enqueueSnackbar(response?.data?.message || "Bahan berhasil diubah.", { variant: "success" });
+      onUpdated?.();
+    },
+    onError: (error) => {
+      enqueueSnackbar(error?.response?.data?.message || "Gagal mengubah bahan.", { variant: "error" });
     },
   });
   const deleteMutation = useMutation({
@@ -66,6 +80,8 @@ const useStockItemActions = ({ onCreated, onDeleted, onCogsSaved }) => {
   return {
     createItem: (payload) => createMutation.mutate(payload),
     isCreating: createMutation.isPending,
+    updateItem: (item, payload) => updateMutation.mutate({ stockItemId: item.id || item._id, ...payload }),
+    isUpdating: updateMutation.isPending,
     deleteItem: (item) => deleteMutation.mutate(item.id || item._id),
     isDeleting: deleteMutation.isPending,
     saveCogs: (item, { averageCost, supplier }) =>
