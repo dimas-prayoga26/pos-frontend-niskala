@@ -5,6 +5,8 @@ import { parseCostInput } from "./stockItems";
 const roundQuantity = (value) => Math.round((Number(value) || 0) * 10000) / 10000;
 const roundPortions = (value) => Math.round((Number(value) || 0) * 100) / 100;
 const roundCurrency = (value) => Math.round((Number(value) || 0) * 100) / 100;
+// A takaran scaled to other portions, readable in the kitchen (0,833 kg).
+const roundScaled = (value) => Math.round((Number(value) || 0) * 1000) / 1000;
 
 const positive = (value) => {
   const number = parseCostInput(value);
@@ -17,13 +19,45 @@ export const describeBahan = (components = []) => components.map((component) => 
 // Portions from one cooking, counted by the kitchen.
 export const getProductionPortions = (portionQuantity) => roundPortions(positive(portionQuantity));
 
-// Catat Masak starts from the composition's takaran standar.
+// A number as typed in a decimal field ("0,5"); empty for 0 or none.
+export const toDecimalInput = (value) => (Number(value) > 0 ? String(Number(value)).replace(".", ",") : "");
+
+// The takaran standar (Blueprint Resep at Catat Masak): bahan baku
+// quantities for defaultPortions portions.
+export const hasTakaran = (item) =>
+  Number(item?.defaultPortions) > 0 && (item?.components || []).some((component) => Number(component.quantity) > 0);
+
+// The takaran scaled to portions (by stockItemId, as typed). null when the
+// item has no takaran.
+export const scaleTakaran = (item, portions) => {
+  const takaranPortions = Number(item?.defaultPortions) || 0;
+  const components = item?.components || [];
+  if (!hasTakaran(item) || !(portions > 0)) return null;
+
+  return Object.fromEntries(
+    components.map((component) => {
+      const quantity = Number(component.quantity) || 0;
+      return [
+        String(component.stockItemId),
+        toDecimalInput(portions === takaranPortions ? quantity : roundScaled((quantity / takaranPortions) * portions)),
+      ];
+    })
+  );
+};
+
+// Catat Masak starts with the portions sold short (stock below 0: cook what
+// was sold, e.g. -10 porsi -> 10), else the takaran's.
+export const getStartingPortions = (item) => {
+  const stock = Number(item?.stock) || 0;
+  return stock < 0 ? toDecimalInput(roundPortions(-stock)) : toDecimalInput(item?.defaultPortions);
+};
+
+// ...and the bahan baku for them: the takaran scaled to those portions, or
+// with no takaran the quantities the composition has (none: typed by hand).
 export const getStartingQuantities = (item) =>
+  scaleTakaran(item, getProductionPortions(getStartingPortions(item))) ||
   Object.fromEntries(
-    (item?.components || []).map((component) => [
-      String(component.stockItemId),
-      Number(component.quantity) > 0 ? String(component.quantity).replace(".", ",") : "",
-    ])
+    (item?.components || []).map((component) => [String(component.stockItemId), toDecimalInput(component.quantity)])
   );
 
 // Raw items a cooking uses: each bahan of the composition with the quantity
@@ -65,13 +99,9 @@ export const getWasteCost = (item, quantity) => {
     : roundCurrency(portions * Number(item?.averageCost || 0));
 };
 
-// Catat Masak starts with the takaran standar's portions.
-export const getStartingPortions = (item) =>
-  Number(item?.defaultPortions) > 0 ? String(item.defaultPortions).replace(".", ",") : "";
-
 // Request body for saving a prepared item from the dialog form: its bahan
-// baku only. Their default quantities and portions are set at Catat Masak;
-// the unit stays porsi.
+// baku only. Their takaran standar and portions are set at Catat Masak
+// (Simpan Takaran Standar); the unit stays porsi.
 export const toPreparedPayload = (form) => ({
   name: form.name.trim(),
   // No minimum: a semi item is HARUS MASAK only when its stock is empty.

@@ -6,7 +6,6 @@ import {
   deleteSemiProduction,
   recordSemiProduction,
   saveSemiStandard,
-  saveSemiSubstitutes,
   updateSemiItem,
 } from "../api";
 
@@ -17,7 +16,7 @@ const showError = (fallback) => (error) => {
 // Bahan olahan actions: save or delete the item, record a cooking and
 // undo the latest one. Buang is useWasteActions.
 // Callers pass callbacks to close their dialog.
-const usePreparedItemActions = ({ onSaved, onDeleted, onProduced, onSubstitutesSaved }) => {
+const usePreparedItemActions = ({ onSaved, onDeleted, onProduced }) => {
   const queryClient = useQueryClient();
   // Cooking also moves bahan baku stock, so both lists are refreshed.
   const refresh = () => {
@@ -69,17 +68,6 @@ const usePreparedItemActions = ({ onSaved, onDeleted, onProduced, onSubstitutesS
     },
     onError: showError("Gagal menyimpan takaran standar."),
   });
-  // Pengganti: the kasir's menus offer the new choices.
-  const substitutesMutation = useMutation({
-    mutationFn: saveSemiSubstitutes,
-    onSuccess: (response) => {
-      queryClient.invalidateQueries({ queryKey: ["semi-items"] });
-      queryClient.invalidateQueries({ queryKey: ["menu-items"] });
-      enqueueSnackbar(response?.data?.message || "Pengganti disimpan.", { variant: "success" });
-      onSubstitutesSaved?.();
-    },
-    onError: showError("Gagal menyimpan pengganti."),
-  });
   const undoMutation = useMutation({
     mutationFn: deleteSemiProduction,
     onSuccess: () => {
@@ -96,12 +84,10 @@ const usePreparedItemActions = ({ onSaved, onDeleted, onProduced, onSubstitutesS
     produce: (item, payload) =>
       produceMutation.mutate({ semiItemId: item.id || item._id, ...payload }),
     isProducing: produceMutation.isPending,
-    saveStandard: (item, payload) =>
-      standardMutation.mutate({ semiItemId: item.id || item._id, ...payload }),
+    // options: the caller's own { onSuccess } (Catat Masak starts from it).
+    saveStandard: (item, payload, options) =>
+      standardMutation.mutate({ semiItemId: item.id || item._id, ...payload }, options),
     isSavingStandard: standardMutation.isPending,
-    saveSubstitutes: (item, substitutes) =>
-      substitutesMutation.mutate({ semiItemId: item.id || item._id, substitutes }),
-    isSavingSubstitutes: substitutesMutation.isPending,
     undoProduction: (productionId) => undoMutation.mutate(productionId),
     isUndoing: undoMutation.isPending,
   };

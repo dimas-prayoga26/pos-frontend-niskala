@@ -171,7 +171,81 @@ describe("menu recipe editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(api.updateMenuItem).toHaveBeenCalled());
     expect(api.updateMenuItem.mock.calls[0][0].ingredients).toEqual([
-      { stockItemId: null, semiItemId: 5, quantity: 1.5, note: "" },
+      { stockItemId: null, semiItemId: 5, quantity: 1.5, note: "", substitutes: [] },
+    ]);
+  });
+
+  it("sets the Pilihan of a bahan olahan line (Nasi Daun Jeruk for Nasi) with its extra price", async () => {
+    api.getSemiItems.mockResolvedValue({
+      data: {
+        data: [
+          { id: 5, name: "Nasi", unit: "porsi", averageCost: 4125 },
+          { id: 6, name: "Nasi Daun Jeruk", unit: "porsi", averageCost: 5000 },
+          { id: 8, name: "Nasi Merah", unit: "porsi" },
+        ],
+      },
+    });
+    api.getMenuItems.mockResolvedValue({
+      data: {
+        data: [
+          {
+            id: 7,
+            name: "Fried Egg Rice Bowl",
+            categoryId: 1,
+            regularPrice: 15000,
+            isAvailable: true,
+            imagePath: "/uploads/rice-bowl.jpg",
+            ingredients: [
+              {
+                semiItemId: 5,
+                stockItemId: null,
+                name: "Nasi",
+                unit: "porsi",
+                quantity: 1,
+                substitutes: [{ semiItemId: 8, name: "Nasi Merah", extraPrice: 3000 }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    api.updateMenuItem.mockResolvedValue({ data: { success: true } });
+    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
+
+    await waitFor(() => expect(api.getSemiItems).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("button", { name: "Menu Items" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Ubah" }));
+
+    // The saved one comes back; any other bahan olahan, never the line's own.
+    const [saved] = await screen.findAllByLabelText("Pilihan Nasi");
+    await waitFor(() => expect(saved).toHaveValue("semi:8"));
+    expect(screen.getByLabelText("Tambahan harga pilihan")).toHaveValue("3000");
+    expect(optionNames(saved)).toEqual(["Pilih bahan olahan", "Nasi Daun Jeruk", "Nasi Merah"]);
+    // No HPP box, only the extra price.
+    expect(screen.queryByLabelText(/HPP pilihan/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Pilihan" }));
+    const added = screen.getAllByLabelText("Pilihan Nasi")[1];
+    act(() => {
+      $(added)
+        .val("semi:6")
+        .trigger($.Event("select2:select", { params: { data: { id: "semi:6", text: "Nasi Daun Jeruk" } } }));
+    });
+    fireEvent.change(screen.getAllByLabelText("Tambahan harga pilihan")[1], { target: { value: "2.000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(api.updateMenuItem).toHaveBeenCalled());
+    expect(api.updateMenuItem.mock.calls[0][0].ingredients).toEqual([
+      {
+        stockItemId: null,
+        semiItemId: 5,
+        quantity: 1,
+        note: "",
+        substitutes: [
+          { semiItemId: 8, extraPrice: 3000 },
+          { semiItemId: 6, extraPrice: 2000 },
+        ],
+      },
     ]);
   });
 

@@ -563,6 +563,21 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
     ];
     return { raw: optionsOf("raw", "Pilih bahan baku"), semi: optionsOf("semi", "Pilih bahan olahan") };
   }, [stockItems, ingredientKeys]);
+  // Pilihan of a bahan olahan line: any other bahan olahan.
+  const substituteOptionsByKey = useMemo(() => {
+    const semiOptions = stockItems
+      .filter((stockItem) => kindOfKey(stockItem.key) === "semi")
+      .map((stockItem) => ({ id: stockItem.key, text: stockItem.name }));
+    return Object.fromEntries(
+      ingredientKeys
+        .split("|")
+        .filter((key) => kindOfKey(key) === "semi")
+        .map((key) => [
+          key,
+          [{ id: "", text: "Pilih bahan olahan" }, ...semiOptions.filter((option) => option.id !== key)],
+        ])
+    );
+  }, [stockItems, ingredientKeys]);
 
   useEffect(() => {
     if (!isCategoryFormOpen && !isMenuFormOpen) return undefined;
@@ -951,7 +966,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
       ...current,
       ingredients: current.ingredients.map((ingredient, ingredientIndex) =>
         ingredientIndex === index && ingredient.kind !== kind
-          ? { ...ingredient, kind, itemKey: "", ingredientName: "" }
+          ? { ...ingredient, kind, itemKey: "", ingredientName: "", substitutes: [] }
           : ingredient
       ),
     }));
@@ -990,6 +1005,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
           ingredientName: "",
           quantity: "",
           note: "",
+          substitutes: [],
         },
       ],
     }));
@@ -1003,6 +1019,31 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
       ),
     }));
   };
+
+  // Pilihan of a bahan olahan line ({ itemKey, extraPrice }): the kasir may
+  // sell this menu with it instead (Nasi Daun Jeruk for Nasi), extraPrice more.
+  const updateIngredientSubstitutes = (index, update) => {
+    setMenuForm((current) => ({
+      ...current,
+      ingredients: current.ingredients.map((ingredient, ingredientIndex) =>
+        ingredientIndex === index
+          ? { ...ingredient, substitutes: update(ingredient.substitutes || []) }
+          : ingredient
+      ),
+    }));
+  };
+  const addIngredientSubstitute = (index) =>
+    updateIngredientSubstitutes(index, (substitutes) => [...substitutes, { itemKey: "", extraPrice: "" }]);
+  const updateIngredientSubstitute = (index, substituteIndex, field, value) =>
+    updateIngredientSubstitutes(index, (substitutes) =>
+      substitutes.map((substitute, current) =>
+        current === substituteIndex ? { ...substitute, [field]: value } : substitute
+      )
+    );
+  const removeIngredientSubstitute = (index, substituteIndex) =>
+    updateIngredientSubstitutes(index, (substitutes) =>
+      substitutes.filter((_, current) => current !== substituteIndex)
+    );
 
   // A Pilihan Menu box of its own.
   const newChoiceLine = (menuItemIds = []) => {
@@ -1084,17 +1125,36 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
     event.preventDefault();
 
     // Recipe rows must reference a stock item; rows without one are not saved.
-    // Quantities are in the stock item's unit (Nasi: portions).
+    // Quantities are in the stock item's unit (Nasi: portions). A bahan
+    // olahan line takes its Pilihan picked (each once, never itself).
+    const substitutesOf = (semiItemId, substitutes = []) => {
+      const byId = new Map();
+      for (const substitute of substitutes) {
+        const id = fromIngredientKey(substitute.itemKey).semiItemId;
+        if (!id || id === semiItemId || byId.has(id)) continue;
+        byId.set(id, { semiItemId: id, extraPrice: Math.round(parseMoneyInput(substitute.extraPrice)) });
+      }
+      return [...byId.values()];
+    };
     const ingredients = menuForm.ingredients
-      .map((ingredient) => ({
-        ...fromIngredientKey(ingredient.itemKey),
-        quantity: roundRecipeQuantity(ingredient.quantity),
-        note: ingredient.note.trim(),
-      }))
+      .map((ingredient) => {
+        const item = fromIngredientKey(ingredient.itemKey);
+        return {
+          ...item,
+          quantity: roundRecipeQuantity(ingredient.quantity),
+          note: ingredient.note.trim(),
+          ...(item.semiItemId && { substitutes: substitutesOf(item.semiItemId, ingredient.substitutes) }),
+        };
+      })
       .filter(
         (ingredient) =>
           (ingredient.stockItemId || ingredient.semiItemId) && ingredient.quantity >= 0
       );
+    const substituteLines = isBundleForm
+      ? []
+      : menuForm.ingredients.flatMap((ingredient) =>
+          kindOfKey(ingredient.itemKey) === "semi" ? ingredient.substitutes || [] : []
+        );
     const basePrice = parseMoneyInput(menuForm.regularPrice);
     const onlinePrice =
       menuForm.includeOnlinePlatform && menuForm.onlinePrice !== ""
@@ -1226,6 +1286,19 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
       return;
     }
 
+    const badSubstitute = substituteLines.find(
+      (substitute) =>
+        substitute.itemKey &&
+        (!isValidMoneyInput(substitute.extraPrice) || parseMoneyInput(substitute.extraPrice) < 0)
+    );
+    if (badSubstitute) {
+      enqueueSnackbar(
+        `Tambahan harga ${findIngredientItem(badSubstitute.itemKey)?.name || "pilihan"} tidak valid.`,
+        { variant: "warning" }
+      );
+      return;
+    }
+
     if (basePrice < 0 || hppCost < 0 || (onlinePrice !== null && onlinePrice < 0)) {
       enqueueSnackbar("Harga dan HPP tidak boleh minus.", {
         variant: "warning",
@@ -1331,6 +1404,10 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
           ingredientName: ingredient.ingredientName || ingredient.name || "",
           quantity: String(ingredient.quantity ?? ""),
           note: ingredient.note || "",
+          substitutes: (ingredient.substitutes || []).map((substitute) => ({
+            itemKey: `semi:${substitute.semiItemId}`,
+            extraPrice: Number(substitute.extraPrice) > 0 ? String(substitute.extraPrice) : "",
+          })),
         };
       }),
       bundleItems,
@@ -2063,6 +2140,59 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                           X
                         </button>
                       </div>
+                      {isSemi && selectedIngredientStockItem && (
+                        <div className="mt-2 space-y-2">
+                          {(ingredient.substitutes || []).map((substitute, substituteIndex) => (
+                              <div
+                                key={substituteIndex}
+                                className="grid grid-cols-1 gap-2 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,0.8fr)_42px] sm:items-center"
+                              >
+                                <span className="text-xs font-bold text-[#d6c7ae]">Pilihan</span>
+                                <CreatableSelect2
+                                  options={substituteOptionsByKey[ingredient.itemKey] || []}
+                                  value={substitute.itemKey}
+                                  onSelect={(option) =>
+                                    updateIngredientSubstitute(index, substituteIndex, "itemKey", option?.id || "")
+                                  }
+                                  placeholder="Pilih bahan olahan"
+                                  label={`Pilihan ${selectedIngredientStockItem.name}`}
+                                  maxResults={5}
+                                />
+                                <div className="flex min-w-0 overflow-hidden rounded-lg bg-[#262626]">
+                                  <span className="flex shrink-0 items-center pl-3 pr-1 text-sm font-bold text-[#a79981]">
+                                    +Rp
+                                  </span>
+                                  <input
+                                    value={substitute.extraPrice}
+                                    onChange={(event) =>
+                                      updateIngredientSubstitute(index, substituteIndex, "extraPrice", event.target.value)
+                                    }
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="0"
+                                    aria-label="Tambahan harga pilihan"
+                                    className="min-w-0 w-full bg-transparent py-3 pr-3 text-sm text-[#f5f5f5] outline-none placeholder:text-[#5a5a5a]"
+                                  />
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => removeIngredientSubstitute(index, substituteIndex)}
+                                  aria-label="Hapus pilihan"
+                                  className="min-h-[44px] w-10 rounded-lg bg-[#333] text-sm font-bold text-red-300"
+                                >
+                                  X
+                                </button>
+                              </div>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => addIngredientSubstitute(index)}
+                            className="text-xs font-bold text-[#d6c7ae] hover:text-[#f5f5f5]"
+                          >
+                            + Pilihan
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -2481,7 +2611,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                       <td className="p-4 text-sm font-semibold text-amber-200">
                         {/* A package's HPP is counted per sale from its menus. */}
                         {isPackageMenu(item) ? "-" : formatCurrency(item.hppCost || item.hpp || 0)}
-                        {/* With a pengganti of its bahan olahan (Nasi Daun Jeruk). */}
+                        {/* With a Pilihan of its bahan olahan (Nasi Daun Jeruk). */}
                         {(item.ingredientChoices || []).flatMap((choice) =>
                           choice.options.map((option) => (
                             <span

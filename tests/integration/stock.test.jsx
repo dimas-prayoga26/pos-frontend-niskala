@@ -31,7 +31,6 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   recordStockOpname: vi.fn(),
   recordStockWaste: vi.fn(),
   saveSemiStandard: vi.fn(),
-  saveSemiSubstitutes: vi.fn(),
   updateStockCogs: vi.fn(),
   updateStockRecipeUse: vi.fn(),
 }));
@@ -461,51 +460,14 @@ describe("stock management", () => {
     expect(api.deleteStockItem).not.toHaveBeenCalled();
   });
 
-  it("sets the pengganti of a bahan olahan (Nasi Daun Jeruk for Nasi) with its extra price", async () => {
-    const nasiDaunJeruk = { ...nasi, id: 21, name: "Nasi Daun Jeruk", substitutes: [] };
-    api.getSemiItems.mockResolvedValue({ data: { data: [nasi, nasiDaunJeruk] } });
-    api.saveSemiSubstitutes.mockResolvedValue({ data: { success: true, message: "Pengganti disimpan." } });
-    const { unmount } = renderWithProviders(<StockManagement />, { preloadedState: asCashier });
-    await findRow("Susu Segar");
-    fireEvent.click(screen.getByRole("button", { name: "Bahan Olahan" }));
-    expect(within(await findRow("Nasi")).queryByRole("button", { name: "Pengganti" })).not.toBeInTheDocument();
-    unmount();
-
-    renderWithProviders(<StockManagement />, { preloadedState: asAdmin });
-    await findRow("Susu Segar");
-    fireEvent.click(screen.getByRole("button", { name: "Bahan Olahan" }));
-    fireEvent.click(within(await findRow("Nasi")).getByRole("button", { name: "Pengganti" }));
-
-    const dialog = screen.getByRole("form", { name: "Pengganti Nasi" });
-    expect(within(dialog).getByText("Belum ada pengganti.")).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole("button", { name: "+ Tambah Pengganti" }));
-    // Any other bahan olahan, not itself.
-    const choice = within(dialog).getByLabelText("Pengganti 1");
-    expect(optionNames(choice)).toEqual(["Pilih bahan olahan", "Nasi Daun Jeruk"]);
-    fireEvent.change(choice, { target: { value: "21" } });
-    fireEvent.change(within(dialog).getByLabelText("Tambahan harga 1"), { target: { value: "2.000" } });
-    // Only one other bahan olahan: nothing more to add.
-    expect(within(dialog).getByRole("button", { name: "+ Tambah Pengganti" })).toBeDisabled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
-
-    await waitFor(() =>
-      expect(api.saveSemiSubstitutes.mock.calls[0][0]).toEqual({
-        semiItemId: 20,
-        substitutes: [{ semiItemId: 21, extraPrice: 2000 }],
-      })
-    );
-    await waitFor(() => expect(screen.queryByRole("form", { name: "Pengganti Nasi" })).not.toBeInTheDocument());
-  });
-
-  it("shows the pengganti of a bahan olahan under its name", async () => {
-    api.getSemiItems.mockResolvedValue({
-      data: { data: [{ ...nasi, substitutes: [{ semiItemId: 21, name: "Nasi Daun Jeruk", extraPrice: 2000 }] }] },
-    });
+  it("sets no pengganti in Stok: a menu's Pilihan is set in its Komposisi Bahan", async () => {
     renderWithProviders(<StockManagement />, { preloadedState: asAdmin });
     await findRow("Susu Segar");
     fireEvent.click(screen.getByRole("button", { name: "Bahan Olahan" }));
 
-    expect((await findRow("Nasi")).textContent.replace(/\s/g, " ")).toContain("Pengganti: Nasi Daun Jeruk (+Rp 2.000)");
+    const row = await findRow("Nasi");
+    expect(within(row).queryByRole("button", { name: "Pengganti" })).not.toBeInTheDocument();
+    expect(row).not.toHaveTextContent("Pengganti");
   });
 
   it("marks a bahan olahan with no portions left as HARUS MASAK", async () => {
@@ -645,9 +607,9 @@ describe("stock management", () => {
     expect(await screen.findByText("Pilih minimal satu bahan baku.")).toBeInTheDocument();
     expect(api.addSemiItem).not.toHaveBeenCalled();
 
-    // Only the bahan baku: jumlah, harga and porsi are filled at Catat Masak.
+    // Only the bahan baku: takaran, harga and porsi are filled at Catat Masak.
     pick(ingredient, "1", "Susu Segar");
-    expect(within(dialog).queryByRole("textbox", { name: /Jumlah/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox", { name: /Jumlah|Takaran/ })).not.toBeInTheDocument();
     expect(within(dialog).queryByPlaceholderText("Contoh: 150")).not.toBeInTheDocument();
     expect(dialog).not.toHaveTextContent("Harga Bahan");
     expect(dialog).not.toHaveTextContent("Porsi");
@@ -764,8 +726,7 @@ describe("stock management", () => {
     expect(await screen.findByText("Catatan masak disimpan.")).toBeInTheDocument();
   });
 
-  it("keeps Catat Masak's default without cooking and starts from it", async () => {
-    api.saveSemiStandard.mockResolvedValue({ data: { success: true, message: "Takaran standar Nasi disimpan." } });
+  it("starts Catat Masak from the blueprint resep and rescales the bahan to the portions", async () => {
     api.getSemiItems.mockResolvedValue({
       data: { data: [{ ...nasi, defaultPortions: 80, standardUnitCost: 13 }] },
     });
@@ -777,32 +738,121 @@ describe("stock management", () => {
     expect(await within(rowOf("Nasi")).findByText("Standar Rp 13 / porsi")).toBeInTheDocument();
     fireEvent.click(within(rowOf("Nasi")).getByRole("button", { name: "Catat Masak" }));
 
-    // Both start from the default: a standard cooking is just Simpan.
+    // Stock left: one standard batch, a standard cooking is just Simpan.
     const dialog = screen.getByRole("form", { name: "Form catat masak" });
+    expect(within(dialog).getByRole("button", { name: "Catat Masak" })).toHaveAttribute("aria-pressed", "true");
     const bahan = within(dialog).getByRole("textbox", { name: "Jumlah Bahan 03" });
     const portions = within(dialog).getByRole("textbox", { name: "Jumlah Porsi Jadi (porsi)" });
     expect([bahan.value, portions.value]).toEqual(["1", "80"]);
+    expect(dialog).toHaveTextContent("Stok sekarang: 78 porsi");
+    expect(dialog).not.toHaveTextContent("Belum ada blueprint resep.");
+    expect(within(dialog).queryByRole("button", { name: "Simpan Takaran Standar" })).not.toBeInTheDocument();
 
-    // New default: 2 pcs for 160 portions, saved without cooking.
-    fireEvent.change(bahan, { target: { value: "2" } });
+    // The bahan follow the portions, and stay editable.
     fireEvent.change(portions, { target: { value: "160" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Takaran Standar" }));
+    expect(bahan).toHaveValue("2");
+    fireEvent.change(portions, { target: { value: "" } });
+    expect(bahan).toHaveValue("2");
+    fireEvent.change(portions, { target: { value: "20" } });
+    expect(bahan).toHaveValue("0,25");
+    fireEvent.change(bahan, { target: { value: "0,3" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    expect(dialog).toHaveTextContent("Stok bahan baku berkurang: Bahan 03 0,3 pcs. Stok Nasi bertambah 20 porsi.");
+  });
+
+  it("saves the blueprint resep in its own menu, then Catat Masak cooks what was sold short from it", async () => {
+    api.saveSemiStandard.mockResolvedValue({ data: { success: true, message: "Takaran standar Nasi disimpan." } });
+    api.recordSemiProduction.mockResolvedValue({ data: { success: true } });
+    // 10 porsi sold before anything was cooked, and no blueprint yet.
+    api.getSemiItems.mockResolvedValue({
+      data: {
+        data: [
+          {
+            ...nasi,
+            stock: -10,
+            stockValue: 0,
+            defaultPortions: null,
+            components: [{ ...nasi.components[0], quantity: 0 }],
+          },
+        ],
+      },
+    });
+    renderWithProviders(<StockManagement />, { preloadedState: asCashier });
+
+    await findRow("Susu Segar");
+    fireEvent.click(screen.getByRole("button", { name: "Bahan Olahan" }));
+    fireEvent.click(within(await findRow("Nasi")).getByRole("button", { name: "Catat Masak" }));
+
+    // By hand until there is a blueprint: the portions sold short, no bahan.
+    const dialog = screen.getByRole("form", { name: "Form catat masak" });
+    expect(dialog).toHaveTextContent("Stok sekarang: -10 porsi");
+    expect(within(dialog).getByRole("textbox", { name: "Jumlah Porsi Jadi (porsi)" })).toHaveValue("10");
+    expect(within(dialog).getByRole("textbox", { name: "Jumlah Bahan 03" })).toHaveValue("");
+    expect(dialog).toHaveTextContent("Belum ada blueprint resep.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Isi Blueprint Resep" }));
+
+    // Blueprint Resep: 1 pcs makes 12 porsi, saved without cooking.
+    expect(within(dialog).getByRole("button", { name: "Blueprint Resep" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).queryByRole("textbox", { name: "Jumlah Porsi Jadi (porsi)" })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Blueprint" }));
+    expect(await screen.findByText("Isi takaran bahan baku.")).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Takaran Bahan 03" }), { target: { value: "1" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Blueprint" }));
+    expect(await screen.findByText("Isi hasil porsi.")).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByPlaceholderText("Contoh: 12"), { target: { value: "12" } });
+    // 1 pcs at Rp 1.000 for 12 porsi.
+    expect(dialog).toHaveTextContent("COGS standar per porsiRp 83");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Blueprint" }));
     await waitFor(() =>
       expect(api.saveSemiStandard.mock.calls[0][0]).toEqual({
         semiItemId: 20,
-        items: [{ stockItemId: 3, quantity: 2 }],
-        portionQuantity: 160,
+        items: [{ stockItemId: 3, quantity: 1 }],
+        portionQuantity: 12,
       })
     );
     expect(await screen.findByText("Takaran standar Nasi disimpan.")).toBeInTheDocument();
     expect(api.recordSemiProduction).not.toHaveBeenCalled();
-    // The dialog stays open to cook right away.
-    expect(screen.getByRole("form", { name: "Form catat masak" })).toBeInTheDocument();
 
-    fireEvent.change(portions, { target: { value: "" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Takaran Standar" }));
-    expect(await screen.findByText("Isi jumlah porsi jadi.")).toBeInTheDocument();
-    expect(api.saveSemiStandard).toHaveBeenCalledTimes(1);
+    // Back to Catat Masak, the bahan for the 10 porsi short: 1 / 12 x 10.
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Catat Masak" })).toHaveAttribute("aria-pressed", "true")
+    );
+    expect(within(dialog).getByRole("textbox", { name: "Jumlah Porsi Jadi (porsi)" })).toHaveValue("10");
+    expect(within(dialog).getByRole("textbox", { name: "Jumlah Bahan 03" })).toHaveValue("0,833");
+    expect(dialog).not.toHaveTextContent("Belum ada blueprint resep.");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Jumlah Porsi Jadi (porsi)" }), { target: { value: "24" } });
+    expect(within(dialog).getByRole("textbox", { name: "Jumlah Bahan 03" })).toHaveValue("2");
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Jumlah Porsi Jadi (porsi)" }), { target: { value: "10" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ya, Simpan" }));
+
+    await waitFor(() =>
+      expect(api.recordSemiProduction.mock.calls[0][0]).toMatchObject({
+        semiItemId: 20,
+        items: [{ stockItemId: 3, quantity: 0.833 }],
+        portionQuantity: 10,
+      })
+    );
+  });
+
+  it("opens the blueprint resep with the one saved", async () => {
+    api.getSemiItems.mockResolvedValue({
+      data: { data: [{ ...nasi, stock: -10, defaultPortions: 12 }] },
+    });
+    renderWithProviders(<StockManagement />, { preloadedState: asCashier });
+
+    await findRow("Susu Segar");
+    fireEvent.click(screen.getByRole("button", { name: "Bahan Olahan" }));
+    fireEvent.click(within(await findRow("Nasi")).getByRole("button", { name: "Catat Masak" }));
+    const dialog = screen.getByRole("form", { name: "Form catat masak" });
+    expect(within(dialog).getByRole("textbox", { name: "Jumlah Bahan 03" })).toHaveValue("0,833");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Blueprint Resep" }));
+    expect(within(dialog).getByRole("textbox", { name: "Takaran Bahan 03" })).toHaveValue("1");
+    expect(within(dialog).getByPlaceholderText("Contoh: 12")).toHaveValue("12");
+    // Switching back keeps what Catat Masak had.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Catat Masak" }));
+    expect(within(dialog).getByRole("textbox", { name: "Jumlah Porsi Jadi (porsi)" })).toHaveValue("10");
   });
 
   it("shows the cooking history and lets admins undo only the latest", async () => {

@@ -7,8 +7,19 @@ import {
   getUsageCost,
   getWasteCost,
   getStartingPortions,
+  scaleTakaran,
   toPreparedPayload,
 } from "./preparedItems";
+
+// Takaran standar: 1 kg beras makes 12 porsi.
+const nasi = {
+  unit: "porsi",
+  defaultPortions: 12,
+  components: [
+    { stockItemId: 1, name: "Beras", unit: "kg", quantity: 1 },
+    { stockItemId: 4, name: "Garam", unit: "gr", quantity: 0 },
+  ],
+};
 
 const cabai = { id: 2, name: "Cabai", unit: "gr", stock: 300, averageCost: 60 };
 const sambal = {
@@ -34,6 +45,24 @@ describe("prepared item utils", () => {
     expect(getStartingPortions({ defaultPortions: 80 })).toBe("80");
     expect(getStartingPortions({ defaultPortions: 12.5 })).toBe("12,5");
     expect(getStartingPortions({ defaultPortions: null })).toBe("");
+    expect(getStartingPortions({ stock: 3, defaultPortions: 80 })).toBe("80");
+  });
+
+  it("starts Catat Masak from the portions sold short, with the takaran scaled to them", () => {
+    expect(getStartingPortions({ ...nasi, stock: -10 })).toBe("10");
+    expect(getStartingPortions({ stock: -2.5, defaultPortions: null })).toBe("2,5");
+    expect(getStartingQuantities({ ...nasi, stock: -10 })).toEqual({ 1: "0,833", 4: "" });
+    expect(getStartingQuantities({ ...nasi, stock: 0 })).toEqual({ 1: "1", 4: "" });
+    // No takaran: by hand, from what the composition has.
+    expect(getStartingQuantities({ ...nasi, defaultPortions: null, stock: -10 })).toEqual({ 1: "1", 4: "" });
+  });
+
+  it("scales the takaran to the portions typed", () => {
+    expect(scaleTakaran(nasi, 24)).toEqual({ 1: "2", 4: "" });
+    expect(scaleTakaran(nasi, 6)).toEqual({ 1: "0,5", 4: "" });
+    expect(scaleTakaran(nasi, 0)).toBeNull();
+    expect(scaleTakaran({ ...nasi, defaultPortions: null }, 10)).toBeNull();
+    expect(scaleTakaran({ defaultPortions: 12, components: [{ stockItemId: 1, quantity: 0 }] }, 10)).toBeNull();
   });
 
   it("takes the portions counted after cooking", () => {
