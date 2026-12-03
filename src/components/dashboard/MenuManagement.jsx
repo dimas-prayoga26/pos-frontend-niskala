@@ -10,7 +10,6 @@ import { enqueueSnackbar } from "notistack";
 import {
   addCategory,
   addMenuItem,
-  deleteCategory,
   deleteMenuItem,
   getCategories,
   getLoyaltyProgram,
@@ -349,7 +348,7 @@ const formatMoneyDisplay = (value) =>
 // on develop); onEditMenu(menuItemId) opens a promo it shows.
 // canManage false (kasir): the same Menu Items, Promo and Categories, adding
 // menus, promos and categories; Ubah, Hapus, a promo's on/off switch and
-// dragging the categories stay with admins.
+// dragging the categories stay with admins. A category has no Hapus here.
 const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManage = true }) => {
   const queryClient = useQueryClient();
   const [activeSection, setActiveSection] = useState("menus");
@@ -360,7 +359,6 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
   const [editingMenuItem, setEditingMenuItem] = useState(null);
   const [isCategoryFormOpen, setIsCategoryFormOpen] = useState(false);
   const [isMenuFormOpen, setIsMenuFormOpen] = useState(false);
-  const [categoryPendingDelete, setCategoryPendingDelete] = useState(null);
   const [menuPendingDelete, setMenuPendingDelete] = useState(null);
   // The promo whose Riwayat (who bought it) is open.
   const [salesMenu, setSalesMenu] = useState(null);
@@ -752,20 +750,6 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
     },
     onError: (error) => {
       enqueueSnackbar(error?.response?.data?.message || "Gagal menyimpan menu.", {
-        variant: "error",
-      });
-    },
-  });
-
-  const categoryDeleteMutation = useMutation({
-    mutationFn: deleteCategory,
-    onSuccess: () => {
-      refreshMenuData();
-      enqueueSnackbar("Category berhasil dihapus.", { variant: "success" });
-      setCategoryPendingDelete(null);
-    },
-    onError: (error) => {
-      enqueueSnackbar(error?.response?.data?.message || "Gagal menghapus category.", {
         variant: "error",
       });
     },
@@ -1491,22 +1475,6 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
     );
   };
 
-  const getCategoryMenuCount = (category) => {
-    const categoryId = String(category?.id || category?._id || "");
-
-    return menuItems.filter(
-      (item) => String(item.categoryId || item.category?.id || item.category?._id) === categoryId
-    ).length;
-  };
-
-  const confirmDeleteCategory = () => {
-    if (!categoryPendingDelete) return;
-
-    categoryDeleteMutation.mutate(
-      categoryPendingDelete.id || categoryPendingDelete._id
-    );
-  };
-
   const confirmDeleteMenuItem = () => {
     if (!menuPendingDelete) return;
 
@@ -1790,13 +1758,6 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                             className="text-[#a79981] hover:text-[#d6c7ae]"
                           >
                             Ubah
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCategoryPendingDelete(category)}
-                            className="text-red-400 hover:text-red-300"
-                          >
-                            Hapus
                           </button>
                         </div>
                       </td>
@@ -2708,51 +2669,6 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                   Next
                 </button>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {categoryPendingDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-lg bg-[#262626] p-5 shadow-2xl">
-            <div className="mb-4">
-              <p className="text-sm font-bold uppercase tracking-wide text-red-400">
-                Danger Action
-              </p>
-              <h3 className="mt-2 text-xl font-bold text-[#f5f5f5]">
-                Hapus category?
-              </h3>
-              <p className="mt-3 text-sm leading-6 text-[#ababab]">
-                Category{" "}
-                <span className="font-bold text-[#f5f5f5]">
-                  {categoryPendingDelete.name}
-                </span>{" "}
-                akan dihapus permanen. Semua menu di dalam category ini juga
-                akan ikut terhapus.
-              </p>
-              <div className="mt-4 rounded-lg border border-red-500/30 bg-red-950/30 p-3 text-sm font-semibold text-red-200">
-                {getCategoryMenuCount(categoryPendingDelete)} menu akan ikut
-                terdampak oleh penghapusan ini.
-              </div>
-            </div>
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setCategoryPendingDelete(null)}
-                disabled={categoryDeleteMutation.isPending}
-                className="rounded-lg bg-[#333] px-4 py-2 text-sm font-bold text-[#f5f5f5] disabled:opacity-60"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={confirmDeleteCategory}
-                disabled={categoryDeleteMutation.isPending}
-                className="rounded-lg bg-red-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-60"
-              >
-                {categoryDeleteMutation.isPending ? "Menghapus..." : "Hapus"}
-              </button>
             </div>
           </div>
         </div>
