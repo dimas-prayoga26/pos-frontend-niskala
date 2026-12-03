@@ -44,7 +44,7 @@ const RecipeUseCell = ({ item, onToggle, isPending }) => {
 // editors) per bahan. Staff adjust a bahan with Penyesuaian Stok (Buang or
 // Stock Opname; not those with Bebas Stok); Riwayat Kerugian opens the
 // write-offs and Riwayat Opname the counts. Tambah Bahan (onAdd, admins) adds
-// a bahan without stock.
+// a bahan without stock; Edit (onEdit, admins) changes its details.
 const StockItemsPanel = ({
   stockItems,
   searchQuery,
@@ -58,6 +58,7 @@ const StockItemsPanel = ({
   onShowWastes,
   onShowOpnames,
   onAdd,
+  onEdit,
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [recipeUse, setRecipeUse] = useState("all");
@@ -204,7 +205,8 @@ const StockItemsPanel = ({
                   />
                 </td>
                 <td className="p-4">
-                  <div className="flex items-center justify-center gap-4 text-sm font-semibold">
+                  {/* Penyesuaian Stok on top, the admin's Edit / Hapus under it. */}
+                  <div className="flex flex-col items-center gap-2 text-sm font-semibold">
                     {!item.isUnlimited && (
                       <button
                         type="button"
@@ -215,23 +217,34 @@ const StockItemsPanel = ({
                         Penyesuaian Stok
                       </button>
                     )}
-                    {isAdmin && onEditCogs && (
-                      <button
-                        type="button"
-                        onClick={() => onEditCogs(item)}
-                        className="text-[#d6c7ae] hover:text-[#f5f5f5]"
-                      >
-                        Ubah
-                      </button>
-                    )}
                     {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => onDelete(item)}
-                        className="text-red-400 hover:text-red-300"
-                      >
-                        Hapus
-                      </button>
+                      <div className="flex items-center justify-center gap-4">
+                        {onEdit && (
+                          <button
+                            type="button"
+                            onClick={() => onEdit(item)}
+                            className="text-[#d6c7ae] hover:text-[#f5f5f5]"
+                          >
+                            Edit
+                          </button>
+                        )}
+                        {onEditCogs && (
+                          <button
+                            type="button"
+                            onClick={() => onEditCogs(item)}
+                            className="text-[#d6c7ae] hover:text-[#f5f5f5]"
+                          >
+                            Ubah
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onDelete(item)}
+                          className="text-red-400 hover:text-red-300"
+                        >
+                          Hapus
+                        </button>
+                      </div>
                     )}
                   </div>
                 </td>

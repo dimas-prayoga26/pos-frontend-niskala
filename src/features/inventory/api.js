@@ -46,6 +46,7 @@ export {
   updatePurchaseItem,
   updateSemiItem,
   updateStockCogs,
+  updateStockItem,
   updateStockRecipeUse,
   updateSupplier,
   updateSupplyPurchaseDraft,
