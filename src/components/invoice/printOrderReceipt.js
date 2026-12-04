@@ -1,4 +1,5 @@
 import { enqueueSnackbar } from "notistack";
+import { getAppBaseUrl } from "../../shared/lib/appBase";
 import { createThermalPrintUrl } from "../../https";
 import {
   isAndroidDevice,
@@ -18,7 +19,7 @@ import {
 const printReceiptWithBrowser = (orderInfo, paperWidth) =>
   printReceiptDocument({
     documentHtml: buildReceiptPrintHtml(orderInfo, {
-      logoBaseUrl: window.location.origin,
+      logoBaseUrl: getAppBaseUrl(),
       paperWidth,
     }),
   });
@@ -42,7 +43,7 @@ export const printOrderReceipt = async (
 
     // Text in the printer's own font: the same size on every device.
     const payload = buildThermerReceiptEntries(orderInfo, {
-      logoBaseUrl: window.location.origin,
+      logoBaseUrl: getAppBaseUrl(),
       paperWidth,
     });
     const response = await createThermalPrintUrl({ orderId: numericOrderId, payload });

@@ -18,7 +18,13 @@ export default defineConfig(({ mode }) => {
     }])
   );
 
+  // Sub-path deploy, e.g. demo.kopiniskala.com/kemang/: VITE_BASE_PATH=/kemang/.
+  // Not set: the domain root, as before.
+  const basePath = `/${(frontendEnv.VITE_BASE_PATH || "").replace(/^\/+|\/+$/g, "")}/`
+    .replace(/\/{2,}/g, "/");
+
   return {
+    base: basePath,
     plugins: [react()],
     server: {
       host: "0.0.0.0",

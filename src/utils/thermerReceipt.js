@@ -45,8 +45,9 @@ export const setReceiptPaperWidth = (paperWidth) => {
 // scales it to the paper. Thermer keeps images it has downloaded: give a
 // changed image a new file name.
 export const RECEIPT_PAPER_SIZES = {
-  58: { lineWidth: 32, logoPath: "/receipt-header-58.png" },
-  80: { lineWidth: 48, logoPath: "/receipt-header-80.png" },
+  // Relative to logoBaseUrl, so a POS under a sub-path (/kemang/) finds its own.
+  58: { lineWidth: 32, logoPath: "receipt-header-58.png" },
+  80: { lineWidth: 48, logoPath: "receipt-header-80.png" },
 };
 
 export const getReceiptPaperSize = (paperWidth = getReceiptPaperWidth()) =>

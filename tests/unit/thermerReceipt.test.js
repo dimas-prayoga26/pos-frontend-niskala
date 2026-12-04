@@ -178,6 +178,13 @@ describe("Thermer receipt", () => {
       .toEqual({ type: 1, path: "https://pos.test/receipt-header-58.png", align: 0 });
   });
 
+  it("takes the logo from the POS's own sub-path (demo.kopiniskala.com/kemang/)", () => {
+    expect(buildThermerReceiptEntries(order, { paperWidth: 58, logoBaseUrl: "https://demo.test/kemang/" })[0])
+      .toEqual({ type: 1, path: "https://demo.test/kemang/receipt-header-58.png", align: 0 });
+    expect(buildReceiptPrintHtml(order, { paperWidth: 80, logoBaseUrl: "https://demo.test/vokasi/" }))
+      .toContain('src="https://demo.test/vokasi/receipt-header-80.png"');
+  });
+
   it("lays the receipt out 48 characters wide on 80 mm paper", () => {
     const printHtml = buildReceiptPrintHtml(order, { paperWidth: 80 });
     expect(printHtml).toContain("@page { size: 80mm auto; margin: 0; }");

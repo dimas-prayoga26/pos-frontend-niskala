@@ -1,6 +1,7 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  RewriteBase /
+  # No RewriteBase: the fallback stays inside whatever folder serves the app
+  # (the domain root, or a sub-path such as /kemang/).
 
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
