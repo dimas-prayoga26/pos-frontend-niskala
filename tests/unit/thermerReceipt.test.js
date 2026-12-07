@@ -245,6 +245,20 @@ describe("Thermer receipt", () => {
     expect(lines.indexOf("Pilihan: Nasi Daun Jeruk")).toBe(lines.indexOf("Rice Bowl Ayam") + 1);
   });
 
+  it("prints each menu's catatan under that menu", () => {
+    const lines = textLines(buildThermerReceiptEntries({
+      ...order,
+      items: [
+        { name: "Kopi Susu", quantity: 1, price: 18000, note: " less sugar, tanpa es " },
+        { name: "Es Teh", quantity: 1, price: 8000, note: "" },
+      ],
+    }, { paperWidth: 58 }));
+
+    expect(lines.filter((line) => line.startsWith("Catatan:"))).toEqual(["Catatan: less sugar, tanpa es"]);
+    expect(lines.indexOf("Catatan: less sugar, tanpa es")).toBe(lines.indexOf("Qty: 1                 Rp 18.000") + 1);
+    expect(lines.indexOf("Catatan: less sugar, tanpa es")).toBeLessThan(lines.indexOf("Es Teh"));
+  });
+
   it("prints a loyalty reward as one, with what was picked in it, not as a discount", () => {
     const lines = textLines(buildThermerReceiptEntries({
       ...order,

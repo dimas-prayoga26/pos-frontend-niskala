@@ -3,6 +3,9 @@ import { pickedBundleChoices } from "./utils/bundleChoices";
 
 const initialState = [];
 
+// order_items.note is VARCHAR(255).
+export const ITEM_NOTE_MAX_LENGTH = 255;
+
 // A promo with a discount (discountPercent, 0-100) takes the percent off the
 // line, rounded to whole rupiah.
 const clampDiscount = (value) => Math.min(Math.max(Number(value) || 0, 0), 100);
@@ -146,6 +149,7 @@ const cartSlice = createSlice({
       if (twin) {
         twin.quantity += line.quantity;
         twin.price = getItemPrice(twin);
+        if (!twin.note && line.note) twin.note = line.note;
         state.splice(index, 1);
         return;
       }
@@ -155,6 +159,15 @@ const cartSlice = createSlice({
       line.basePrice = basePrice;
       line.pricePerQuantity = basePrice + getExtrasTotal(line);
       line.price = getItemPrice(line);
+    },
+
+    // Catatan of one menu ordered (less sugar, tanpa es), saved on its line
+    // (order_items.note).
+    setItemNote: (state, action) => {
+      const { id, note } = action.payload;
+      const line = state.find((item) => item.id === id);
+
+      if (line) line.note = String(note ?? "").slice(0, ITEM_NOTE_MAX_LENGTH);
     },
 
     // Picks the menu of one portion of a package's choice on a cart line.
@@ -199,6 +212,7 @@ export const {
   removeItem,
   setItemQuantity,
   pickBundleChoice,
+  setItemNote,
   swapIngredient,
   updateItemCustomization,
   removeLoyaltyItemsNotFor,

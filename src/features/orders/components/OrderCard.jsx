@@ -10,7 +10,7 @@ import { printOrderReceipt } from "../../../components/invoice/printOrderReceipt
 import { useReceiptPaperDialog } from "../../../components/invoice/useReceiptPaperDialog";
 import { formatCurrency } from "../../../shared/lib/format";
 import { formatDateAndTime } from "../../../shared/lib/dates";
-import { getDisplayOrderCode, getOrderItemCount } from "../utils/orderMetrics";
+import { getDisplayOrderCode, getOrderItemCount, getOrderTotalBreakdown } from "../utils/orderMetrics";
 import { getCateringPayment, isOnlineOrder as isOnline } from "../utils/orderDetails";
 import OrderDetailsDialog from "./OrderDetailsDialog";
 
@@ -38,6 +38,7 @@ const OrderCard = ({
   } = getCateringPayment(order);
   const isOnlineOrder = isOnline(order);
   const onlineBadgeLabel = order.orderPlatform || "Online";
+  const totals = getOrderTotalBreakdown(order);
   const handleViewDetails = () => {
     setIsActionMenuOpen(false);
     setShowDetails(true);
@@ -161,8 +162,17 @@ const OrderCard = ({
                 {cateringPaymentLabel}
               </span>
             )}
+            {/* Struck out: the nota before the QRIS fee / the platform's cut; Total is what is kept. */}
+            {totals.deduction > 0 && (
+              <s
+                className="text-sm text-[#777]"
+                title={`Sebelum potongan ${totals.deductionLabel}`}
+              >
+                {formatCurrency(totals.gross)}
+              </s>
+            )}
             <p className="text-[#f5f5f5] text-lg font-semibold">
-              {formatCurrency(order.bills.totalWithTax)}
+              {formatCurrency(totals.net)}
             </p>
           </div>
         </div>

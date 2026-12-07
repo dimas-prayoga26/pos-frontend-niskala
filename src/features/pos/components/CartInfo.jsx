@@ -6,6 +6,7 @@ import { addItems, decreaseItem, pickBundleChoice, removeItem, swapIngredient } 
 import { groupBundleOptions } from "../utils/bundleChoices";
 import { isLoyaltyLine } from "../utils/loyaltyReward";
 import { formatCurrency } from "../../../shared/lib/format";
+import CartItemNote from "./CartItemNote";
 
 const CartInfo = () => {
   const cartData = useSelector((state) => state.cart);
@@ -161,6 +162,7 @@ const CartInfo = () => {
                         {item.addOns.map((addOn) => addOn.name).join(", ")}
                       </p>
                     )}
+                    <CartItemNote item={item} />
                   </div>
                   <p className="shrink-0 text-[#ababab] font-semibold">
                     x{item.quantity}

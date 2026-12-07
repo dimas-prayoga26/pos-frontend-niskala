@@ -9,7 +9,7 @@ import PopularDishes from "../components/PopularDishes";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getOrders } from "../api";
 import { getJakartaDateKey } from "../../../shared/lib/dates";
-import { getOrderReceivedAmount, getOrdersItemCount } from "../../orders";
+import { getOrdersItemCount, getOrdersNetRevenueTotal } from "../../orders";
 
 const Home = () => {
   const { data: ordersRes } = useQuery({
@@ -39,12 +39,10 @@ const Home = () => {
   const yesterdayOrders = orders.filter(
     (order) => getJakartaDateKey(order.orderDate) === yesterdayKey
   );
-  const todayRevenue = todayOrders.reduce((total, order) => {
-    return total + getOrderReceivedAmount(order);
-  }, 0);
-  const yesterdayRevenue = yesterdayOrders.reduce((total, order) => {
-    return total + getOrderReceivedAmount(order);
-  }, 0);
+  // Money kept after the QRIS fee (online orders already exclude the platform
+  // fee), the same net figure the dashboard shows.
+  const todayRevenue = getOrdersNetRevenueTotal(todayOrders);
+  const yesterdayRevenue = getOrdersNetRevenueTotal(yesterdayOrders);
   const revenuePercentageChange = getPercentageChange(
     todayRevenue,
     yesterdayRevenue

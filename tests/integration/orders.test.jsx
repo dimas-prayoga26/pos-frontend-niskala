@@ -134,6 +134,41 @@ describe("orders page", () => {
     }
   });
 
+  it("shows a nota's value before the QRIS fee or platform cut, and Total after it", async () => {
+    api.getOrders.mockResolvedValue({
+      data: {
+        data: [
+          makeOrder(5, "QRIS Besar", `${today} 09:00:00`, 150000, { paymentMethod: "QRIS" }),
+          makeOrder(6, "QRIS Kecil", `${today} 09:30:00`, 50000, { paymentMethod: "QRIS" }),
+          makeOrder(7, "Ojol", `${today} 10:00:00`, 85000, {
+            orderType: "Online",
+            orderPlatform: "GoFood",
+            platformTax: 15000,
+            paymentMethod: "GoFood",
+          }),
+          makeOrder(8, "Tunai", `${today} 10:30:00`, 40000),
+        ],
+      },
+    });
+    renderWithProviders(<OrdersPage />, { route: "/orders" });
+    await waitFor(() => expect(cardIds()).toHaveLength(4));
+
+    const card = (name) => screen.getByText(name).closest(".rounded-lg");
+    const struck = (name) => card(name).querySelector("s");
+    // QRIS above Rp100.000 pays 0.7%: the nota struck out, then what is kept.
+    expect(struck("QRIS Besar")).toHaveTextContent(/^Rp\s150\.000$/);
+    expect(struck("QRIS Besar")).toHaveAttribute("title", "Sebelum potongan QRIS");
+    expect(card("QRIS Besar")).toHaveTextContent(/Total\s*Rp\s150\.000\s*Rp\s148\.950$/);
+    // Online: what the customer paid, then what the platform passes on.
+    expect(struck("Ojol")).toHaveTextContent(/^Rp\s100\.000$/);
+    expect(struck("Ojol")).toHaveAttribute("title", "Sebelum potongan GoFood");
+    expect(card("Ojol")).toHaveTextContent(/Rp\s85\.000$/);
+    // Nothing taken: Total only.
+    expect(struck("QRIS Kecil")).toBeNull();
+    expect(card("QRIS Kecil")).toHaveTextContent(/Total\s*Rp\s50\.000$/);
+    expect(struck("Tunai")).toBeNull();
+  });
+
   it("shows the empty state when nothing matches", async () => {
     api.getOrders.mockResolvedValue({ data: { data: [orders[0]] } });
     renderWithProviders(<OrdersPage />, { route: "/orders" });

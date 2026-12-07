@@ -112,10 +112,13 @@ const OrderDetailsDialog = ({ order, onClose, actions = null, onCateringPaymentA
               </>
             )}
           </div>
-          <div className="mb-4 rounded-lg bg-[#262626] p-3">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#a79981]">Catatan Pesanan</p>
-            <p className="mt-2 text-sm text-[#d4d4d4]">{order.note || "-"}</p>
-          </div>
+          {/* Orders made before catatan moved onto each menu kept one for the nota. */}
+          {order.note && (
+            <div className="mb-4 rounded-lg bg-[#262626] p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#a79981]">Catatan Pesanan</p>
+              <p className="mt-2 text-sm text-[#d4d4d4]">{order.note}</p>
+            </div>
+          )}
           {cateringDetails?.note && (
             <div className="mb-4 rounded-lg bg-[#262626] p-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#a79981]">Catatan Catering</p>
@@ -192,6 +195,12 @@ const OrderDetailsDialog = ({ order, onClose, actions = null, onCateringPaymentA
                     <p className="mt-1 text-xs text-[#ababab]">
                       Qty: {item.quantity}
                       {getOrderVariantText(item.variant) ? ` / Pilihan: ${getOrderVariantText(item.variant)}` : ""}
+                      {item.note && (
+                        <>
+                          {" / "}
+                          <span className="text-[#f6d365]">Catatan: {item.note}</span>
+                        </>
+                      )}
                     </p>
                     {item.bundleChoices?.length > 0 && (
                       <p className="mt-1 text-xs text-[#ababab]">Isi: {bundleChoicesText(item.bundleChoices)}</p>

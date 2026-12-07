@@ -197,6 +197,8 @@ const getItemLines = (item, width) => {
     ...(item.addOns?.length
       ? wrapText(`Add-ons: ${item.addOns.map((addOn) => addOn.name).join(", ")}`, width)
       : []),
+    // Catatan of this menu (less sugar, tanpa es).
+    ...(item.note?.trim() ? wrapText(`Catatan: ${item.note.trim()}`, width) : []),
   ];
 };
 

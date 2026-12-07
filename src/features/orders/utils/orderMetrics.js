@@ -113,6 +113,24 @@ export const getOrderNetRevenue = (
   grossRevenue = getOrderGrossRevenue(order)
 ) => Math.max(grossRevenue - getOrderIncomeDeduction(order, grossRevenue), 0);
 
+// A nota's whole bill before and after the QRIS fee or the platform's cut, for
+// the Orders history (a catering DP counts as its whole bill there).
+// deductionLabel: "QRIS", the platform's name, or "" when nothing is taken.
+export const getOrderTotalBreakdown = (order) => {
+  const platformDeduction = getOrderPlatformDeduction(order);
+  const gross = (Number(order?.bills?.totalWithTax) || 0) + platformDeduction;
+  const qrisDeduction = getOrderQrisDeduction(order, gross);
+  const deduction = platformDeduction + qrisDeduction;
+
+  return {
+    gross,
+    net: Math.max(gross - deduction, 0),
+    deduction,
+    deductionLabel:
+      platformDeduction > 0 ? order.orderPlatform || "Platform" : qrisDeduction > 0 ? "QRIS" : "",
+  };
+};
+
 export const getOrdersGrossRevenueTotal = (orders = []) =>
   orders.reduce((total, order) => total + getOrderGrossRevenue(order), 0);
 

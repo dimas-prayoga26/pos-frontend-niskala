@@ -13,7 +13,6 @@ const initialState = {
     platformTax: 0,
     orderDate: getToday(),
     selectedCategoryName: "",
-    note: "",
     catering: {
         paymentPlan: "Full",
         institution: "",
@@ -41,7 +40,6 @@ const customerSlice = createSlice({
                 platformTax,
                 orderDate,
                 selectedCategoryName,
-                note,
                 catering
             } = action.payload;
             const phoneChanged = phone != null && phone.trim() !== state.customerPhone.trim();
@@ -65,7 +63,6 @@ const customerSlice = createSlice({
                 state.orderDate = getToday();
             }
             state.selectedCategoryName = selectedCategoryName ?? state.selectedCategoryName;
-            state.note = note ?? state.note;
             state.catering = catering
                 ? { ...state.catering, ...catering }
                 : state.catering;
@@ -87,7 +84,6 @@ const customerSlice = createSlice({
             state.orderPlatform = "";
             state.platformTax = 0;
             state.orderDate = getToday();
-            state.note = "";
             state.catering = {
                 paymentPlan: "Full",
                 institution: "",
