@@ -2,7 +2,7 @@ import { useState } from "react";
 import { formatCurrency } from "../../../shared/lib/format";
 import { formatJakartaReceiptDate } from "../../../shared/lib/dates";
 import { bundleChoicesText } from "../../pos/utils/bundleChoices";
-import { getDisplayOrderCode, getOrderItemCount } from "../utils/orderMetrics";
+import { getDisplayOrderCode, getOrderItemCount, getOrderTotalBreakdown } from "../utils/orderMetrics";
 import { getCateringPayment, isOnlineOrder } from "../utils/orderDetails";
 
 const getOrderVariantText = (variant) => {
@@ -24,6 +24,8 @@ const OrderDetailsDialog = ({ order, onClose, actions = null, onCateringPaymentA
   const catering = getCateringPayment(order);
   const isOnline = isOnlineOrder(order);
   const platformFee = Number(order.platformTax || 0);
+  // Total is what is kept: after the platform's cut or the QRIS fee.
+  const totals = getOrderTotalBreakdown(order);
   const canAddCateringPayment = Boolean(onCateringPaymentAdd) && catering.isCatering && catering.remaining > 0;
 
   const handleSubmitPayment = (event) => {
@@ -237,19 +239,31 @@ const OrderDetailsDialog = ({ order, onClose, actions = null, onCateringPaymentA
               <span>{formatCurrency(order.bills.onlineOrderCharge)}</span>
             </div>
           )}
-          <div className="mt-2 flex justify-between text-sm text-[#ababab]">
-            <span>Tax</span>
-            <span>{formatCurrency(order.bills?.tax)}</span>
-          </div>
+          {/* No menu is taxed now: Tax shows only on a nota that has one. */}
+          {(Number(order.bills?.tax) || 0) > 0 && (
+            <div className="mt-2 flex justify-between text-sm text-[#ababab]">
+              <span>Tax</span>
+              <span>{formatCurrency(order.bills.tax)}</span>
+            </div>
+          )}
           {platformFee > 0 && (
             <div className="mt-2 flex justify-between text-sm text-[#ababab]">
               <span>Biaya Platform</span>
               <span>-{formatCurrency(platformFee)}</span>
             </div>
           )}
+          {/* QRIS: free up to Rp100.000, 0.7% above it. */}
+          {totals.isQris && (
+            <div className="mt-2 flex justify-between text-sm text-[#ababab]">
+              <span>Biaya QRIS</span>
+              <span>
+                {totals.qrisDeduction > 0 ? `-${formatCurrency(totals.qrisDeduction)}` : formatCurrency(0)}
+              </span>
+            </div>
+          )}
           <div className="mt-3 flex justify-between text-lg font-bold text-[#f5f5f5]">
             <span>Total</span>
-            <span>{formatCurrency(order.bills?.totalWithTax)}</span>
+            <span>{formatCurrency(totals.net)}</span>
           </div>
         </div>
       </div>

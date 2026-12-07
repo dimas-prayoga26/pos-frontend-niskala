@@ -113,8 +113,13 @@ export const getOrderNetRevenue = (
   grossRevenue = getOrderGrossRevenue(order)
 ) => Math.max(grossRevenue - getOrderIncomeDeduction(order, grossRevenue), 0);
 
+// Paid in store by QRIS (online orders are settled by their platform).
+export const isQrisOrder = (order) =>
+  order?.orderType !== "Online" && isQrPayment(order?.paymentMethod);
+
 // A nota's whole bill before and after the QRIS fee or the platform's cut, for
-// the Orders history (a catering DP counts as its whole bill there).
+// the Orders history and Order Details (a catering DP counts as its whole
+// bill there). The QRIS fee is 0 up to Rp100.000 and 0.7% above it.
 // deductionLabel: "QRIS", the platform's name, or "" when nothing is taken.
 export const getOrderTotalBreakdown = (order) => {
   const platformDeduction = getOrderPlatformDeduction(order);
@@ -126,6 +131,9 @@ export const getOrderTotalBreakdown = (order) => {
     gross,
     net: Math.max(gross - deduction, 0),
     deduction,
+    platformDeduction,
+    qrisDeduction,
+    isQris: isQrisOrder(order),
     deductionLabel:
       platformDeduction > 0 ? order.orderPlatform || "Platform" : qrisDeduction > 0 ? "QRIS" : "",
   };
