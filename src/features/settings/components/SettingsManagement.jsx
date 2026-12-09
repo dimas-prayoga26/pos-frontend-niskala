@@ -18,6 +18,7 @@ import { useSelector } from "react-redux";
 import AccountManagement from "./AccountManagement";
 import ApiManagement from "./ApiManagement";
 import BestSellerSettings from "./BestSellerSettings";
+import { StickerCategorySettings } from "../../stickers";
 import PaymentSourceManagement from "./PaymentSourceManagement";
 
 // The platform fee is typed per order (Online), not kept per platform.
@@ -43,6 +44,7 @@ const SettingsManagement = () => {
     // stamp card itself lives under Menu → Promo) and Akun.
     ...(isAdmin
       ? [
+          { id: "stiker", label: "Stiker" },
           { id: "api", label: "API" },
           { id: "akun", label: "Akun" },
         ]
@@ -168,7 +170,7 @@ const SettingsManagement = () => {
         </nav>
       </div>
 
-      {activeMenu === "akun" && isAdmin ? <AccountManagement /> : activeMenu === "api" && isAdmin ? <ApiManagement /> : activeMenu === "best-seller" ? <BestSellerSettings /> : activeMenu === "payment" ? <PaymentSourceManagement /> : activeMenu === "suplier" ? <SupplierManagement /> : <div className="grid grid-cols-1 gap-4 xl:grid-cols-[360px_1fr]">
+      {activeMenu === "akun" && isAdmin ? <AccountManagement /> : activeMenu === "stiker" && isAdmin ? <StickerCategorySettings /> : activeMenu === "api" && isAdmin ? <ApiManagement /> : activeMenu === "best-seller" ? <BestSellerSettings /> : activeMenu === "payment" ? <PaymentSourceManagement /> : activeMenu === "suplier" ? <SupplierManagement /> : <div className="grid grid-cols-1 gap-4 xl:grid-cols-[360px_1fr]">
         <form
           onSubmit={handleSubmitPlatform}
           className="rounded-lg bg-[#1f1f1f] p-4"

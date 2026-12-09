@@ -20,6 +20,8 @@ import CustomerPhoneSuggestions from "./CustomerPhoneSuggestions";
 import useLoyaltyEnabled from "../../shared/lib/useLoyaltyEnabled";
 import { isLoyaltyVoucherCode, localPhone } from "../../features/pos/utils/loyaltyVoucher";
 
+const SERVICE_TYPES = ["Dine In", "Take Away"];
+
 const voucherErrorMessage = (error) =>
   error?.response?.data?.message || "Voucher tidak bisa dicek. Coba lagi.";
 
@@ -28,7 +30,8 @@ const CustomerInfo = () => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const phoneInput = useRef(null);
   // Stamp card voucher QR: the camera, the lookup, and the reward to put in
-  // the order once LoyaltyStatus has looked the number up ({ id, phone, stamps, label }).
+  // the order once LoyaltyStatus has looked the number up
+  // ({ id, phone, rewardId, stamps, label }; rewardId: the voucher's reward.id).
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isCheckingVoucher, setIsCheckingVoucher] = useState(false);
   const [voucherClaim, setVoucherClaim] = useState(null);
@@ -87,6 +90,7 @@ const CustomerInfo = () => {
         setVoucherClaim({
           id: `${code}-${Date.now()}`,
           phone,
+          rewardId: Number(voucher.reward?.id) || null,
           stamps: Number(voucher.reward?.stamps),
           label: voucher.reward?.label || "Hadiah",
         });
@@ -186,6 +190,7 @@ const CustomerInfo = () => {
           </h1>
           <p className="text-xs text-[#ababab] font-medium mt-1">
             #New / {customerData.orderType || "Offline"}
+            {customerData.orderType === "Offline" ? ` / ${customerData.serviceType || "Dine In"}` : ""}
             {customerData.orderPlatform ? ` / ${customerData.orderPlatform}` : ""}
           </p>
           <p className="text-xs text-[#ababab] font-medium mt-2">
@@ -214,6 +219,27 @@ const CustomerInfo = () => {
             className="w-full rounded-lg bg-[#1f1f1f] px-4 py-3 text-sm text-white outline-none"
           />
         </div>
+
+        {!isOnlineOrder && !isCrewOrder && (
+          <div>
+            <p className="block text-[#ababab] mb-2 text-xs font-medium">Dine In / Take Away</p>
+            <div role="group" aria-label="Dine In / Take Away" className="grid grid-cols-2 gap-1 rounded-lg bg-[#1f1f1f] p-1">
+              {SERVICE_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={(customerData.serviceType || "Dine In") === type}
+                  onClick={() => updateCustomer("serviceType", type)}
+                  className={`rounded-md py-2 text-sm font-semibold ${
+                    (customerData.serviceType || "Dine In") === type ? "bg-[#a79981] text-[#101010]" : "text-[#ababab]"
+                  }`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {!isOnlineOrder && !isCrewOrder && (
           <div onBlur={(event) => {

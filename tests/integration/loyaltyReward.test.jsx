@@ -256,6 +256,33 @@ describe("Loyalty reward as a Kategori Promo menu", () => {
     expect(await screen.findByText("Minuman gratis siap · menu promonya belum ada", {}, { timeout: 2000 })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Tukar Minuman gratis/ })).not.toBeInTheDocument();
   });
+
+  it("gives each ready reward by its id, two on the same stamp (a card started before a rule change) too", async () => {
+    api.getLoyaltyCustomer.mockResolvedValue({
+      data: {
+        data: {
+          ...customer,
+          ready_rewards: [
+            { id: 3, stamps: 5, label: "Minuman gratis", count: 1, promo_menu_item_id: 50 },
+            { id: 7, stamps: 5, label: "Roti gratis", count: 1, promo_menu_item_id: 50 },
+          ],
+        },
+      },
+    });
+    const { store } = renderWithProviders(<MenuPage />, { route: "/menu" });
+    await screen.findAllByText("Americano");
+    typePhone("1234567890");
+
+    fireEvent.click(await screen.findByRole("button", { name: /Tukar Roti gratis/ }, { timeout: 2000 }));
+    fireEvent.click(await tukar());
+
+    expect(store.getState().cart.map((item) => [item.id, item.loyaltyReward])).toEqual([
+      ["loyalty-5-50-1", { id: 7, stamps: 5, label: "Roti gratis", phone: "1234567890" }],
+      ["loyalty-5-50-2", { id: 3, stamps: 5, label: "Minuman gratis", phone: "1234567890" }],
+    ]);
+    expect(screen.getByText("Roti gratis di pesanan")).toBeInTheDocument();
+    expect(screen.getByText("Minuman gratis di pesanan")).toBeInTheDocument();
+  });
 });
 
 // The QR on the back of a stamp card (loyalty app RewardVoucher), scanned
@@ -306,6 +333,30 @@ describe("Stamp card voucher QR at the cashier", () => {
       }),
     ]);
     expect(screen.getByText("Minuman gratis di pesanan")).toBeInTheDocument();
+  });
+
+  it("puts the voucher's own reward in the order by its id, not another on the same stamp", async () => {
+    api.getLoyaltyCustomer.mockResolvedValue({
+      data: {
+        data: {
+          ...customer,
+          ready_rewards: [
+            { id: 3, stamps: 5, label: "Minuman gratis", count: 1, promo_menu_item_id: 50 },
+            { id: 7, stamps: 5, label: "Roti gratis", count: 1, promo_menu_item_id: 50 },
+          ],
+        },
+      },
+    });
+    api.getLoyaltyVoucher.mockResolvedValue(voucher({ reward: { id: 7, stamps: 5, label: "Roti gratis", promo_menu_item_id: 50 } }));
+    const { store } = renderWithProviders(<MenuPage />, { route: "/menu" });
+    await screen.findAllByText("Americano");
+
+    typePhone(CODE);
+
+    await waitFor(() => expect(store.getState().cart).toHaveLength(1), { timeout: 3000 });
+    expect(store.getState().cart[0].loyaltyReward).toEqual({ id: 7, stamps: 5, label: "Roti gratis", phone: "1234567890" });
+    expect(screen.getByText("Roti gratis di pesanan")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Tukar Minuman gratis/ })).toBeInTheDocument();
   });
 
   it("fills in the card's name over a typed one, and says when the reward was already handed over", async () => {

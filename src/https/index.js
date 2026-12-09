@@ -23,6 +23,9 @@ export const updateCategoryPositions = (categoryIds) =>
 // Pengaturan → Best Seller: { Makanan: [ids], Minuman: [ids], Snack: [ids] }.
 export const updateCategoryBestSellerGroups = (groups) =>
   axiosWrapper.put("/api/category/best-seller-groups", { groups });
+// Pengaturan → Stiker: the categories whose menus get a cup sticker each.
+export const updateStickerCategories = (categoryIds) =>
+  axiosWrapper.put("/api/category/sticker-categories", { categoryIds });
 export const deleteCategory = (categoryId) =>
   axiosWrapper.delete(`/api/category/${categoryId}`);
 
@@ -55,6 +58,9 @@ export const createThermalPrintUrl = ({ orderId, payload }) =>
   axiosWrapper.post(`/api/order/${orderId}/thermal-print-url`, { payload });
 export const getOrders = () => axiosWrapper.get("/api/order");
 export const getOrder = (orderId) => axiosWrapper.get(`/api/order/${orderId}`);
+// Stiker cup: the barista's printer printed the order's stickers.
+export const markOrderStickersPrinted = (orderId) =>
+  axiosWrapper.patch(`/api/order/${orderId}/stickers-printed`);
 export const getOrderCustomerName = (phone) =>
   axiosWrapper.get("/api/order/customer-name", { params: { phone } });
 export const getOrderCustomerSuggestions = (prefix, signal) =>
@@ -87,10 +93,17 @@ export const getLoyaltyCustomer = (phone) =>
 export const getLoyaltyVoucher = (code) =>
   axiosWrapper.get(`/api/loyalty/vouchers/${encodeURIComponent(String(code).trim())}`);
 // Program Promo: the stamp card (on/off, rules, rewards).
-// Changes are admin only; each answers with the whole program.
+// Changes are admin only, and but for a reward's menu (promoMenuItemId) the
+// HQ outlet's only (can_manage); each answers with the whole program.
+// patch: any of { active, stamps_per_card, min_order_total,
+// max_stamps_per_day, card_valid_months }.
 export const getLoyaltyProgram = () => axiosWrapper.get("/api/loyalty/program");
-export const updateLoyaltyProgram = ({ active }) => axiosWrapper.put("/api/loyalty/program", { active });
+export const updateLoyaltyProgram = (patch) => axiosWrapper.put("/api/loyalty/program", patch);
+// reward: { stamps, label, short?, kind? } (kind: one of program.reward_kinds).
+export const addLoyaltyReward = (reward) => axiosWrapper.post("/api/loyalty/rewards", reward);
 export const updateLoyaltyReward = ({ id, ...patch }) => axiosWrapper.put(`/api/loyalty/rewards/${id}`, patch);
+// Only a reward never handed over (deletable).
+export const deleteLoyaltyReward = (id) => axiosWrapper.delete(`/api/loyalty/rewards/${id}`);
 // Stamp Card → Riwayat, newest first (admin): the stamps given and the
 // rewards handed over.
 export const getLoyaltyStamps = ({ page = 1, perPage = 20, q = "" } = {}) =>

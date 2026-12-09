@@ -15,8 +15,13 @@ export default function MenuTab({ onCreateIngredient, canManage = true }) {
       canManage={canManage}
       renderPromoHeader={
         loyalty.known
-          ? ({ onEditMenu, readOnly }) => (
-              <PromoProgramSettings onEditMenu={onEditMenu} readOnly={readOnly} disabled={!loyalty.enabled} />
+          ? ({ onEditMenu, onCreateMenu, readOnly }) => (
+              <PromoProgramSettings
+                onEditMenu={onEditMenu}
+                onCreateMenu={onCreateMenu}
+                readOnly={readOnly}
+                disabled={!loyalty.enabled}
+              />
             )
           : null
       }

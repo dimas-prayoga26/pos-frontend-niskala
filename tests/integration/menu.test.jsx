@@ -10,6 +10,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   // Pengaturan → API: the loyalty key is set (a test may answer otherwise).
   getIntegrationStatus: vi.fn(async () => ({ data: { success: true, data: { loyalty: true } } })),
   addCategory: vi.fn(),
+  addMenuItem: vi.fn(),
   deleteMenuItem: vi.fn(),
   getCategories: vi.fn(),
   getMenuItems: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   updateCategoryPositions: vi.fn(),
   updateMenuItem: vi.fn(),
   updateLoyaltyReward: vi.fn(),
+  uploadMenuImage: vi.fn(),
   // Pengaturan → Stamp Card: its rewards, each giving a Hadiah Stamp Card menu.
   getLoyaltyProgram: vi.fn(async () => ({
     data: {
@@ -785,47 +787,71 @@ describe("kategori promo", () => {
     });
   });
 
-  it("sets a promo as Hadiah Stamp Card and picks its reward in the same form", async () => {
-    api.updateMenuItem.mockResolvedValue({ data: { success: true } });
+  it("makes a reward's menu from its row (Atur menu): free, its reward fixed, nothing to price", async () => {
+    api.addMenuItem.mockReset().mockResolvedValue({ data: { success: true, data: { id: 40 } } });
+    api.uploadMenuImage.mockResolvedValue({ data: { data: { imagePath: "/uploads/hadiah.png" } } });
+    URL.createObjectURL = vi.fn((file) => `blob:${file.name}`);
+    URL.revokeObjectURL = vi.fn();
     api.updateLoyaltyReward.mockReset().mockResolvedValue({ data: { success: true } });
-    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
-
-    fireEvent.click(await screen.findByRole("button", { name: "Promo" }));
-    fireEvent.click(
-      within((await screen.findByText("Paket Hemat")).closest("section")).getByRole("button", { name: "Ubah" })
+    renderWithProviders(
+      <MenuManagement
+        renderPromoHeader={({ onCreateMenu }) => (
+          <button type="button" onClick={() => onCreateMenu(1)}>
+            Atur menu hadiah stamp 5
+          </button>
+        )}
+      />,
+      { preloadedState: asAdmin }
     );
+    fireEvent.click(await screen.findByRole("button", { name: "Promo" }));
+    await screen.findByText("Paket Hemat");
+    fireEvent.click(screen.getByRole("button", { name: "Atur menu hadiah stamp 5" }));
 
-    // A dropdown: Paket biasa or Hadiah Stamp Card (through Pengaturan → API).
-    const kind = screen.getByLabelText("Jenis promo");
-    expect(optionNames(kind)).toEqual(["Paket biasa", "Hadiah Stamp Card (API)"]);
-    expect(kind).toHaveValue("paket");
-    expect(screen.queryByLabelText("Hadiah Stamp Card")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Atur menu hadiah" })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Hadiah Stamp Card")).toHaveTextContent("Stamp ke-5 · Minuman gratis")
+    );
+    expect(screen.queryByLabelText("Jenis promo")).not.toBeInTheDocument();
+    // Given away: no price, discount or gross profit to fill.
+    expect(screen.getByLabelText("Harga hadiah")).toHaveTextContent("Gratis – otomatis saat ditukar");
+    expect(screen.queryByLabelText("Harga")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Diskon (%)")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Gross Profit")).not.toBeInTheDocument();
 
-    fireEvent.change(kind, { target: { value: "loyalty" } });
-    expect(kind).toHaveValue("loyalty");
-    expect(screen.getByLabelText("Harga")).toHaveValue("0");
-    expect(screen.getByLabelText("Diskon (%)")).toHaveValue("100");
-    // Given away: 0, not minus its menus' HPP (each Tukar records that).
-    expect(screen.getByLabelText("Gross Profit")).toHaveValue("0");
-
-    const reward = screen.getByLabelText("Hadiah Stamp Card");
-    expect(optionNames(reward)).toEqual(["Pilih hadiah", "Stamp ke-5 · Minuman gratis", "Stamp ke-10 · Makanan gratis"]);
+    fireEvent.change(screen.getByPlaceholderText("Latte"), { target: { value: "Hadiah Minuman" } });
+    pickMenus("Pilihan 1", "7", "9");
+    fireEvent.change(document.querySelector('#menu-form-panel input[type="file"]'), {
+      target: { files: [new File(["x"], "hadiah.png", { type: "image/png" })] },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-    expect(await screen.findByText("Pilih hadiah Stamp Card-nya.")).toBeInTheDocument();
-    expect(api.updateMenuItem).not.toHaveBeenCalled();
 
-    fireEvent.change(reward, { target: { value: "1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-    await waitFor(() => expect(api.updateLoyaltyReward).toHaveBeenCalledWith({ id: 1, promoMenuItemId: 20 }));
-    expect(api.updateMenuItem.mock.calls[0][0]).toMatchObject({
-      menuItemId: 20,
+    await waitFor(() => expect(api.updateLoyaltyReward).toHaveBeenCalledWith({ id: 1, promoMenuItemId: 40 }));
+    expect(api.addMenuItem.mock.calls[0][0]).toMatchObject({
+      name: "Hadiah Minuman",
+      categoryId: "2",
       regularPrice: 0,
       discountPercent: 100,
       isLoyaltyPromo: true,
       grossProfit: 0,
     });
-    expect(api.updateMenuItem.mock.calls[0][0]).not.toHaveProperty("loyaltyRewardId");
+    expect(api.addMenuItem.mock.calls[0][0]).not.toHaveProperty("loyaltyRewardId");
     expect(api.updateLoyaltyReward).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks no Jenis promo for a Paket biasa: Tambah Promo makes only those", async () => {
+    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
+    fireEvent.click(await screen.findByRole("button", { name: "Promo" }));
+    await screen.findByText("Paket Hemat");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Promo" }));
+    expect(screen.getByRole("heading", { name: "Tambah Promo" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Diskon (%)")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Jenis promo")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+
+    fireEvent.click(within(screen.getByText("Paket Hemat").closest("section")).getByRole("button", { name: "Ubah" }));
+    expect(screen.getByRole("heading", { name: "Ubah Promo" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Jenis promo")).not.toBeInTheDocument();
   });
 
   describe("a Hadiah Stamp Card already giving stamp 5", () => {
@@ -904,7 +930,7 @@ describe("kategori promo", () => {
     });
   });
 
-  it("lists Hadiah Stamp Card disabled and asks no stamp card without a loyalty key (Pengaturan → API)", async () => {
+  it("asks no stamp card without a loyalty key (Pengaturan → API)", async () => {
     api.getIntegrationStatus.mockResolvedValueOnce({ data: { success: true, data: { loyalty: false } } });
     api.getLoyaltyProgram.mockClear();
     renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
@@ -913,20 +939,36 @@ describe("kategori promo", () => {
       within((await screen.findByText("Paket Hemat")).closest("section")).getByRole("button", { name: "Ubah" })
     );
 
-    const kind = screen.getByLabelText("Jenis promo");
-    expect(optionNames(kind)).toEqual(["Paket biasa", "Hadiah Stamp Card (API) · nonaktif"]);
-    expect(kind.options[1]).toBeDisabled();
+    expect(screen.queryByLabelText("Jenis promo")).not.toBeInTheDocument();
     expect(api.getLoyaltyProgram).not.toHaveBeenCalled();
   });
 
-  it("shows Jenis promo right under Category, Hadiah Stamp Card disabled while the stamp card is off", async () => {
+  it("shows Jenis promo, right under Category, on a Hadiah Stamp Card opened from its card; disabled while the stamp card is off", async () => {
+    api.getMenuItems.mockResolvedValue({
+      data: {
+        data: [
+          menu(7, "Kopi Susu", 18000, 6000),
+          menu(31, "Loyalty Lama", 0, 0, {
+            categoryId: 2,
+            isBundle: true,
+            isLoyaltyPromo: true,
+            discountPercent: 100,
+            bundleItems: [{ menuItemId: 7, name: "Kopi Susu", quantity: 1 }],
+          }),
+        ],
+      },
+    });
+    const openIt = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Promo" }));
+      fireEvent.click(
+        within((await screen.findByText("Loyalty Lama")).closest("section")).getByRole("button", { name: "Ubah" })
+      );
+    };
     const { unmount } = renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
-    fireEvent.click(await screen.findByRole("button", { name: "Promo" }));
-    fireEvent.click(
-      within((await screen.findByText("Paket Hemat")).closest("section")).getByRole("button", { name: "Ubah" })
-    );
+    await openIt();
 
     const kind = await screen.findByLabelText("Jenis promo");
+    expect(kind).toHaveValue("loyalty");
     // Before Nama Menu, after Category.
     const nameInput = screen.getByPlaceholderText("Latte");
     expect(kind.compareDocumentPosition(nameInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -934,14 +976,8 @@ describe("kategori promo", () => {
 
     api.getLoyaltyProgram.mockResolvedValueOnce({ data: { data: { active: false, rewards: [] } } });
     renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
-    fireEvent.click(await screen.findByRole("button", { name: "Promo" }));
-    fireEvent.click(
-      within((await screen.findByText("Paket Hemat")).closest("section")).getByRole("button", { name: "Ubah" })
-    );
-    expect(screen.getByLabelText("Diskon (%)")).toBeInTheDocument();
-    const off = screen.getByLabelText("Jenis promo");
-    expect(off).toHaveValue("paket");
-    expect(off.options[1]).toBeDisabled();
+    await openIt();
+    expect((await screen.findByLabelText("Jenis promo")).options[1]).toBeDisabled();
   });
 
   it("shows which reward each Hadiah Stamp Card gives", async () => {
@@ -991,23 +1027,12 @@ describe("kategori promo", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Loyalty Minuman" })).not.toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: "Ubah menu hadiah stamp 5" }));
-    expect(screen.getByRole("heading", { name: "Ubah Promo" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ubah menu hadiah" })).toBeInTheDocument();
     expect(screen.getByPlaceholderText("Latte")).toHaveValue("Loyalty Minuman");
-  });
-
-  it("keeps a Hadiah Stamp Card free", async () => {
-    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
-
-    fireEvent.click(await screen.findByRole("button", { name: "Promo" }));
-    fireEvent.click(
-      within((await screen.findByText("Paket Hemat")).closest("section")).getByRole("button", { name: "Ubah" })
-    );
-    fireEvent.change(screen.getByLabelText("Jenis promo"), { target: { value: "loyalty" } });
-    fireEvent.change(screen.getByLabelText("Harga"), { target: { value: "15000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-
-    expect(await screen.findByText("Hadiah Stamp Card harus Harga 0 dan Diskon 100%.")).toBeInTheDocument();
-    expect(api.updateMenuItem).not.toHaveBeenCalled();
+    // Its reward is the row's: said, nothing to pick.
+    expect(screen.getByLabelText("Hadiah Stamp Card")).toHaveTextContent("Stamp ke-5 · Minuman gratis");
+    expect(screen.queryByRole("combobox", { name: "Hadiah Stamp Card" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Jenis promo")).not.toBeInTheDocument();
   });
 
   it("switches a promo on or off with its card's switch, nothing else saved", async () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSelector } from "react-redux";
-import { getLoyaltyMembers, getLoyaltyRedemptions, getLoyaltyStamps } from "../api";
+import { getLoyaltyMembers, getLoyaltyProgram, getLoyaltyRedemptions, getLoyaltyStamps } from "../api";
 import { formatJakartaReceiptDate, formatJakartaReceiptDateTime } from "../../../shared/lib/dates";
 import { OrderLookupDialog } from "../../orders";
 import ResetPinDialog from "./ResetPinDialog";
@@ -24,10 +24,11 @@ const CustomerCell = ({ customer }) => (
 );
 
 // The nota of a stamp or a reward: click it to see what was ordered. Without
-// an order (or once its order is gone from the POS) only its text.
+// an order (or once its order is gone from the POS) only its text, and so
+// for another outlet's nota (onOpen null): its order is in that outlet's POS.
 const NotaCell = ({ order, empty, onOpen }) => (
   <td className={`${cellClass} whitespace-nowrap`}>
-    {order?.id ? (
+    {order?.id && onOpen ? (
       <button
         type="button"
         onClick={() => onOpen(order.id)}
@@ -40,6 +41,10 @@ const NotaCell = ({ order, empty, onOpen }) => (
     )}
   </td>
 );
+
+// The outlet the stamp was given or the reward handed over at (loyalty keeps
+// every outlet's).
+const OutletCell = ({ outlet }) => <td className={`${cellClass} whitespace-nowrap`}>{outlet?.name || "-"}</td>;
 
 const CARD_STATUS = { completed: "Penuh", redeemed: "Selesai", expired: "Kedaluwarsa" };
 
@@ -134,7 +139,7 @@ const VIEWS = [
     fetch: getLoyaltyStamps,
     total: (count) => `${count} stamp diberikan`,
     empty: "Belum ada stamp yang diberikan.",
-    columns: ["Waktu", "Pelanggan", "Stamp", "Nota", "Kasir"],
+    columns: ["Waktu", "Pelanggan", "Stamp", "Outlet", "Nota", "Kasir"],
     renderRow: (row, { openOrder }) => (
       <>
         <td className={`${cellClass} whitespace-nowrap`}>{formatJakartaReceiptDateTime(row.stamped_at)}</td>
@@ -143,6 +148,7 @@ const VIEWS = [
           <span className="block">Stamp ke-{row.stamp_number}</span>
           <span className="text-xs text-[#ababab]">{row.card_number}</span>
         </td>
+        <OutletCell outlet={row.outlet} />
         {/* Given without an order (loyalty:give-stamps): no nota. */}
         <NotaCell order={row.order} empty={<span className="text-[#ababab]">Tanpa nota</span>} onOpen={openOrder} />
         <td className={cellClass}>{row.cashier || "-"}</td>
@@ -156,7 +162,7 @@ const VIEWS = [
     fetch: getLoyaltyRedemptions,
     total: (count) => `${count} hadiah ditukar`,
     empty: "Belum ada hadiah yang ditukar.",
-    columns: ["Waktu", "Pelanggan", "Hadiah", "Menu", "Nota", "Kasir"],
+    columns: ["Waktu", "Pelanggan", "Hadiah", "Menu", "Outlet", "Nota", "Kasir"],
     renderRow: (row, { openOrder }) => (
       <>
         <td className={`${cellClass} whitespace-nowrap`}>{formatJakartaReceiptDateTime(row.redeemed_at)}</td>
@@ -165,6 +171,7 @@ const VIEWS = [
           Stamp ke-{row.reward?.stamps} · {row.reward?.label}
         </td>
         <td className={cellClass}>{row.menu_name || "-"}</td>
+        <OutletCell outlet={row.outlet} />
         <NotaCell order={row.order} empty="-" onOpen={openOrder} />
         <td className={cellClass}>{row.cashier || "-"}</td>
       </>
@@ -204,6 +211,12 @@ export default function MemberStampCard() {
   const list = listQuery.data?.data?.data;
   const rows = list?.data || [];
   const meta = list?.meta || { page: 1, last_page: 1, total: 0 };
+  // This outlet (program.outlet): its notas open here, another outlet's order
+  // ids are that outlet's POS's. Rows without an outlet (an older loyalty
+  // app) are this outlet's.
+  const programQuery = useQuery({ queryKey: ["loyalty-program"], queryFn: getLoyaltyProgram, retry: false });
+  const thisOutletCode = programQuery.data?.data?.data?.outlet?.code;
+  const isThisOutlet = (row) => !row.outlet || (Boolean(thisOutletCode) && row.outlet.code === thisOutletCode);
 
   return (
     <section aria-labelledby="member-stamp-card-title" className="container mx-auto rounded-lg bg-[#262626] p-4 text-[#f5f5f5]">
@@ -262,7 +275,7 @@ export default function MemberStampCard() {
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} className="border-t border-[#333]">
-                {view.renderRow(row, { openOrder: setOrderId })}
+                {view.renderRow(row, { openOrder: isThisOutlet(row) ? setOrderId : null })}
                 {showActions && (
                   <td className={cellClass}>
                     {/* own_pin false: still the first PIN, nothing to reset. */}

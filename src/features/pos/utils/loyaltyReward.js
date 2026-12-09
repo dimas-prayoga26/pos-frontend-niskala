@@ -22,9 +22,17 @@ export const loyaltyRewardOptionLabel = (stamps, rewards = []) => {
 export const isLoyaltyLine = (item) =>
   Boolean(item?.loyaltyReward) || String(item?.id ?? "").startsWith(LOYALTY_LINE_PREFIX);
 
-// Lines in the cart for one reward (by its stamp).
-export const loyaltyLinesOf = (cart, stamps) =>
-  cart.filter((item) => Number(item.loyaltyReward?.stamps) === Number(stamps));
+// The reward a cart line is for: by its id (ready_rewards[].id), else by its
+// stamp. After a rule change a card started before keeps its old rewards,
+// so two ready rewards may share a stamp; the id tells them apart.
+const isLineOfReward = (item, reward) =>
+  item.loyaltyReward?.id && reward?.id
+    ? Number(item.loyaltyReward.id) === Number(reward.id)
+    : Number(item.loyaltyReward?.stamps) === Number(reward?.stamps);
+
+// Lines in the cart for one ready reward ({ id, stamps }).
+export const loyaltyLinesOf = (cart, reward) =>
+  cart.filter((item) => item.loyaltyReward && isLineOfReward(item, reward));
 
 // The catalog the menu grid shows: without the Promo loyalty menus.
 export const hideLoyaltyRewardMenus = (catalog) =>
@@ -46,20 +54,24 @@ export const findLoyaltyRewardMenu = (catalog, menuItemId) => {
 
 // The cart line of a reward: its promo package (choices to pick in the order
 // details), 100% off, one portion, tied to the number it was claimed for.
+// loyaltyReward.id is what pos-backend redeems it by (the stamp is shown).
 export const buildLoyaltyRewardLine = ({ reward, menu, category, catalog, phone, cart = [] }) => {
   const bundleSlots = buildBundleSlots(menu, catalog);
-  const taken = cart.filter((item) => String(item.id).startsWith(`${LOYALTY_LINE_PREFIX}${reward.stamps}-`)).length;
+  // The next number free (a line given back leaves a gap).
+  const lineIdOf = (number) => `${LOYALTY_LINE_PREFIX}${reward.stamps}-${menu.id}-${number}`;
+  let number = 1;
+  while (cart.some((item) => String(item.id) === lineIdOf(number))) number += 1;
 
   return {
     ...buildCartItem(menu, { category, isOnlineOrder: false }),
-    id: `${LOYALTY_LINE_PREFIX}${reward.stamps}-${menu.id}-${taken + 1}`,
+    id: lineIdOf(number),
     bundleSlots,
     // A choice of one menu starts picked.
     bundleChoices: pickedBundleChoices(bundleSlots),
     variant: reward.label,
     discountPercent: 100,
     quantity: 1,
-    loyaltyReward: { stamps: reward.stamps, label: reward.label, phone },
+    loyaltyReward: { ...(reward.id ? { id: reward.id } : {}), stamps: reward.stamps, label: reward.label, phone },
   };
 };
 

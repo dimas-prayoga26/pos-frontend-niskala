@@ -13,6 +13,7 @@ import { formatDateAndTime } from "../../../shared/lib/dates";
 import { getDisplayOrderCode, getOrderItemCount, getOrderTotalBreakdown } from "../utils/orderMetrics";
 import { getCateringPayment, isOnlineOrder as isOnline } from "../utils/orderDetails";
 import OrderDetailsDialog from "./OrderDetailsDialog";
+import { PrintStickersButton } from "../../stickers";
 
 // Deleting orders is hidden for now: a deleted order disappears from the live
 // recap (Rekap New) for good. Set to true to show "Hapus Pesanan" again.
@@ -187,15 +188,18 @@ const OrderCard = ({
           onCateringPaymentAdd={onCateringPaymentAdd}
           isAddingCateringPayment={isAddingCateringPayment}
           actions={
-            <button
-              type="button"
-              onClick={handlePrintReceipt}
-              disabled={isPrintingReceipt}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#a79981] px-3 py-2 text-sm font-bold text-[#101010] transition hover:bg-[#b9aa91] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <MdPrint size={18} />
-              {isPrintingReceipt ? "Printing..." : "Print"}
-            </button>
+            <>
+              <PrintStickersButton order={order} />
+              <button
+                type="button"
+                onClick={handlePrintReceipt}
+                disabled={isPrintingReceipt}
+                className="inline-flex items-center gap-2 rounded-lg bg-[#a79981] px-3 py-2 text-sm font-bold text-[#101010] transition hover:bg-[#b9aa91] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <MdPrint size={18} />
+                {isPrintingReceipt ? "Printing..." : "Print"}
+              </button>
+            </>
           }
         />
       )}

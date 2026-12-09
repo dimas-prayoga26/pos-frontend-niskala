@@ -6,6 +6,8 @@ import { renderWithProviders } from "../renderWithProviders";
 
 vi.mock("../../src/https/index", async (importOriginal) => ({
   ...(await importOriginal()),
+  addLoyaltyReward: vi.fn(),
+  deleteLoyaltyReward: vi.fn(),
   getLoyaltyMembers: vi.fn(),
   getLoyaltyProgram: vi.fn(),
   getLoyaltyRedemptions: vi.fn(),
@@ -29,6 +31,8 @@ const program = (overrides = {}) => ({
     { id: 1, stamps: 5, label: "Minuman gratis", short: "Minuman", active: true, promo_menu_item_id: null },
     { id: 2, stamps: 10, label: "Makanan gratis", short: "Makanan", active: true, promo_menu_item_id: 60 },
   ],
+  // The outlet this POS's loyalty key is for.
+  outlet: { code: "PUSAT", name: "Outlet Pusat", is_hq: true },
   ...overrides,
 });
 const answer = (data) => ({ data: { success: true, data } });
@@ -62,7 +66,7 @@ describe("program promo", () => {
     }
   });
 
-  it("shows the stamp card, its rules and its rewards, each with a switch", async () => {
+  it("shows the stamp card, a summary of its rules and its rewards, one switch for the whole card", async () => {
     const card = await openProgramPromo();
 
     expect(within(card).getByRole("switch", { name: "Stamp Card" })).toHaveAttribute("aria-checked", "true");
@@ -76,10 +80,13 @@ describe("program promo", () => {
       "Stamp ke-5 · Minuman gratis",
       "Stamp ke-10 · Makanan gratis",
     ]);
-    expect(within(card).getByRole("switch", { name: "Stamp ke-5 · Minuman gratis" })).toHaveAttribute("aria-checked", "true");
+    // A reward is switched off in its Ubah stamp form, not in its row.
+    expect(within(card).getAllByRole("switch").map((toggle) => toggle.getAttribute("aria-label"))).toEqual(["Stamp Card"]);
+    // The rules' fields only after Ubah aturan.
+    expect(within(card).queryByRole("form", { name: "Aturan Stamp Card" })).not.toBeInTheDocument();
   });
 
-  it("shows the menu each reward gives, picked in the promo form (not here)", async () => {
+  it("shows the menu each reward gives, set from its row (Atur menu)", async () => {
     const card = await openProgramPromo();
 
     expect(await within(card).findByText("Loyalty Makanan Gratis")).toBeInTheDocument();
@@ -88,19 +95,39 @@ describe("program promo", () => {
     );
     expect(within(card).getByLabelText("Menu hadiah Stamp ke-5 · Minuman gratis")).toHaveTextContent("Belum ada menu");
     expect(within(card).queryByRole("combobox")).not.toBeInTheDocument();
-    expect(
-      within(card).getByText("Pilih menunya lewat Tambah Promo → Jenis promo: Hadiah stamp card.")
-    ).toBeInTheDocument();
+    expect(within(card).getByText("Klik Atur menu pada hadiah yang belum ada menunya.")).toBeInTheDocument();
   });
 
-  it("opens a reward's menu from its row (Ubah)", async () => {
+  it("makes the menu of a reward that has none from its row (Atur menu)", async () => {
+    const onCreateMenu = vi.fn();
+    renderWithProviders(<PromoProgramSettings onEditMenu={vi.fn()} onCreateMenu={onCreateMenu} />, {
+      preloadedState: asAdmin,
+    });
+    const card = await screen.findByRole("region", { name: "Stamp Card" });
+
+    // Stamp 10 has its menu: Ubah menu only.
+    expect(
+      await within(card).findByRole("button", { name: "Ubah menu hadiah Stamp ke-10 · Makanan gratis" })
+    ).toBeInTheDocument();
+    expect(
+      within(card).queryByRole("button", { name: "Atur menu hadiah Stamp ke-10 · Makanan gratis" })
+    ).not.toBeInTheDocument();
+    const button = within(card).getByRole("button", { name: "Atur menu hadiah Stamp ke-5 · Minuman gratis" });
+    expect(button).toHaveTextContent("+ Atur menu");
+    fireEvent.click(button);
+    expect(onCreateMenu).toHaveBeenCalledWith(1);
+  });
+
+  it("opens a reward's menu from its row (Ubah menu)", async () => {
     const onEditMenu = vi.fn();
     renderWithProviders(<PromoProgramSettings onEditMenu={onEditMenu} />, { preloadedState: asAdmin });
     const card = await screen.findByRole("region", { name: "Stamp Card" });
 
     // Stamp 5 has no menu yet: nothing to open.
     expect(within(card).queryByRole("button", { name: "Ubah menu hadiah Stamp ke-5 · Minuman gratis" })).not.toBeInTheDocument();
-    fireEvent.click(within(card).getByRole("button", { name: "Ubah menu hadiah Stamp ke-10 · Makanan gratis" }));
+    const button = within(card).getByRole("button", { name: "Ubah menu hadiah Stamp ke-10 · Makanan gratis" });
+    expect(button).toHaveTextContent("Ubah menu");
+    fireEvent.click(button);
     expect(onEditMenu).toHaveBeenCalledWith(60);
   });
 
@@ -126,19 +153,6 @@ describe("program promo", () => {
     expect(within(card).getByText("Nonaktif: kasir tidak memberi stamp maupun hadiah.")).toBeInTheDocument();
   });
 
-  it("switches one reward off", async () => {
-    const off = program();
-    off.rewards[0] = { ...off.rewards[0], active: false };
-    api.updateLoyaltyReward.mockResolvedValue(answer(off));
-    const card = await openProgramPromo();
-
-    fireEvent.click(within(card).getByRole("switch", { name: "Stamp ke-5 · Minuman gratis" }));
-
-    await waitFor(() => expect(api.updateLoyaltyReward).toHaveBeenCalledWith({ id: 1, active: false }));
-    expect(await screen.findByText("Hadiah dimatikan.")).toBeInTheDocument();
-    expect(within(card).getByRole("switch", { name: "Stamp ke-5 · Minuman gratis" })).toHaveAttribute("aria-checked", "false");
-  });
-
   it("has no Riwayat any more: members, stamps and rewards are under Dashboard → Member Stamp Card", async () => {
     const card = await openProgramPromo();
 
@@ -146,11 +160,349 @@ describe("program promo", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("has no form to add a reward", async () => {
+  it("has no form to add a reward when loyalty does not say this is the HQ outlet", async () => {
     const card = await openProgramPromo();
 
     expect(within(card).queryByRole("button", { name: /Tambah hadiah/ })).not.toBeInTheDocument();
     expect(within(card).queryByLabelText("Nama hadiah")).not.toBeInTheDocument();
+  });
+
+  it("shows the card only on Preview kartu: a spot per stamp, each reward on its stamp, and when rule changes apply", async () => {
+    const card = await openProgramPromo();
+    expect(screen.queryByRole("figure", { name: "Contoh kartu" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(card).getByRole("button", { name: "Preview kartu" }));
+    const dialog = screen.getByRole("dialog", { name: "Preview kartu" });
+    const slots = within(within(dialog).getByRole("figure", { name: "Contoh kartu" })).getAllByRole("listitem");
+    expect(slots).toHaveLength(10);
+    expect(slots[0]).toHaveAttribute("aria-label", "Stamp 1");
+    expect(slots[4]).toHaveAttribute("aria-label", "Stamp 5 · Minuman");
+    expect(slots[9]).toHaveAttribute("aria-label", "Stamp 10 · Makanan");
+    expect(within(dialog).getByText("Perubahan aturan dan posisi hadiah hanya berlaku untuk kartu baru.")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }));
+    expect(screen.queryByRole("dialog", { name: "Preview kartu" })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole("button", { name: "Preview kartu" }));
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Preview kartu" })).not.toBeInTheDocument();
+  });
+
+  // The loyalty app keeps one stamp card for every outlet; the HQ outlet
+  // (can_manage) changes its rules and rewards.
+  describe("rules and rewards, from the HQ outlet", () => {
+    const RULES = { stamps_per_card: 10, min_order_total: 25000, max_stamps_per_day: 1, card_valid_months: 3 };
+    const REWARDS = [
+      { id: 1, stamps: 5, label: "Minuman gratis", short: "Minuman", kind: "drink", active: true, promo_menu_item_id: null, deletable: true },
+      { id: 2, stamps: 10, label: "Makanan gratis", short: "Makanan", kind: "other", active: true, promo_menu_item_id: 60, deletable: false },
+    ];
+    const hq = (overrides = {}) =>
+      program({
+        can_manage: true,
+        rules: RULES,
+        limits: {
+          stamps_per_card: { min: 2, max: 20 },
+          min_order_total: { min: 0, max: 100000000 },
+          max_stamps_per_day: { min: 0, max: 10 },
+          card_valid_months: { min: 1, max: 24 },
+        },
+        reward_kinds: [
+          { value: "bun", label: "Roti" },
+          { value: "drink", label: "Minuman" },
+          { value: "other", label: "Lainnya" },
+        ],
+        rewards: REWARDS,
+        ...overrides,
+      });
+
+    beforeEach(() => {
+      api.getLoyaltyProgram.mockResolvedValue(answer(hq()));
+      api.addLoyaltyReward.mockReset();
+      api.deleteLoyaltyReward.mockReset();
+    });
+
+    it("says every rule under its name, and changes them with Ubah aturan, sending only what changed", async () => {
+      api.updateLoyaltyProgram.mockResolvedValue(answer(hq({ rules: { ...RULES, stamps_per_card: 12, max_stamps_per_day: 0 } })));
+      const card = await openProgramPromo();
+
+      expect(
+        within(card).getByText(
+          "1 stamp per nota ≥ Rp 25.000 di luar bundling · maks 1 stamp/hari · 10 stamp per kartu · kartu berlaku 3 bulan",
+          { normalizer: (text) => text.replace(/\s/g, " ") }
+        )
+      ).toBeInTheDocument();
+      expect(within(card).queryByRole("form", { name: "Aturan Stamp Card" })).not.toBeInTheDocument();
+
+      fireEvent.click(within(card).getByRole("button", { name: "Ubah aturan" }));
+      const rules = within(card).getByRole("form", { name: "Aturan Stamp Card" });
+      const save = within(rules).getByRole("button", { name: "Simpan aturan" });
+      expect(within(rules).getByLabelText("Stamp per kartu")).toHaveValue(10);
+      expect(within(rules).getByLabelText("Minimal belanja (Rp)")).toHaveValue(25000);
+      expect(within(rules).getByLabelText("Masa berlaku kartu (bulan)")).toHaveValue(3);
+      // Nothing changed yet.
+      expect(save).toBeDisabled();
+
+      fireEvent.change(within(rules).getByLabelText("Stamp per kartu"), { target: { value: "12" } });
+      fireEvent.change(within(rules).getByLabelText("Maks stamp per hari (0 = tanpa batas)"), { target: { value: "0" } });
+      fireEvent.click(save);
+
+      await waitFor(() => expect(api.updateLoyaltyProgram).toHaveBeenCalledWith({ stamps_per_card: 12, max_stamps_per_day: 0 }));
+      expect(await screen.findByText("Aturan Stamp Card disimpan.")).toBeInTheDocument();
+      // Closed again, the card follows.
+      expect(within(card).queryByRole("form", { name: "Aturan Stamp Card" })).not.toBeInTheDocument();
+      expect(within(card).getByText(/12 stamp per kartu · kartu berlaku 3 bulan/)).toBeInTheDocument();
+      fireEvent.click(within(card).getByRole("button", { name: "Preview kartu" }));
+      expect(within(screen.getByRole("figure", { name: "Contoh kartu" })).getAllByRole("listitem")).toHaveLength(12);
+    });
+
+    it("says what loyalty refused under its field, and Batal closes the rules unchanged", async () => {
+      const tooFew = "Makanan gratis ada di stamp ke-10. Pindahkan atau hapus hadiah itu dulu.";
+      api.updateLoyaltyProgram.mockRejectedValue({
+        response: { status: 422, data: { message: tooFew, details: { errors: { stamps_per_card: [tooFew] } } } },
+      });
+      const card = await openProgramPromo();
+
+      fireEvent.click(within(card).getByRole("button", { name: "Ubah aturan" }));
+      const rules = within(card).getByRole("form", { name: "Aturan Stamp Card" });
+      fireEvent.change(within(rules).getByLabelText("Stamp per kartu"), { target: { value: "8" } });
+      fireEvent.click(within(rules).getByRole("button", { name: "Simpan aturan" }));
+
+      // The snackbar and under Stamp per kartu.
+      await waitFor(() => expect(screen.getAllByText(tooFew)).toHaveLength(2));
+      expect(within(rules).getByText(tooFew)).toBeInTheDocument();
+
+      fireEvent.click(within(rules).getByRole("button", { name: "Batal" }));
+      expect(within(card).queryByRole("form", { name: "Aturan Stamp Card" })).not.toBeInTheDocument();
+      expect(within(card).getByText(/10 stamp per kartu/)).toBeInTheDocument();
+    });
+
+    it("says the HQ-only refusal as loyalty words it", async () => {
+      api.addLoyaltyReward.mockRejectedValue({
+        response: {
+          status: 403,
+          data: { message: "Hanya outlet pusat yang bisa mengubah aturan Stamp Card.", details: { reason: "not_hq" } },
+        },
+      });
+      // Room on the card: no reward on its last stamp.
+      api.getLoyaltyProgram.mockResolvedValue(answer(hq({ rewards: [REWARDS[0]] })));
+      const card = await openProgramPromo();
+
+      fireEvent.click(within(card).getByRole("button", { name: "Tambah hadiah" }));
+      const form = within(card).getByRole("form", { name: "Tambah hadiah" });
+      fireEvent.change(within(form).getByLabelText("Stamp ke-"), { target: { value: "3" } });
+      fireEvent.change(within(form).getByLabelText("Nama hadiah"), { target: { value: "Roti" } });
+      fireEvent.click(within(form).getByRole("button", { name: "Simpan" }));
+
+      expect(await screen.findByText("Hanya outlet pusat yang bisa mengubah aturan Stamp Card.")).toBeInTheDocument();
+    });
+
+    it("adds a reward on a stamp, its name and picture on the card from its name", async () => {
+      const added = { id: 3, stamps: 7, label: "Roti Kukus gratis", short: "Roti Kukus", kind: "bun", active: true, promo_menu_item_id: null, deletable: true };
+      api.getLoyaltyProgram.mockResolvedValue(answer(hq({ rewards: [REWARDS[0]] })));
+      api.addLoyaltyReward.mockResolvedValue(answer(hq({ rewards: [REWARDS[0], added] })));
+      const card = await openProgramPromo();
+
+      fireEvent.click(within(card).getByRole("button", { name: "Tambah hadiah" }));
+      const form = within(card).getByRole("form", { name: "Tambah hadiah" });
+      // Stamp ke- and Nama hadiah only.
+      expect(within(form).queryByLabelText(/Nama singkat/)).not.toBeInTheDocument();
+      expect(within(form).queryByLabelText("Gambar")).not.toBeInTheDocument();
+      fireEvent.change(within(form).getByLabelText("Stamp ke-"), { target: { value: "7" } });
+      fireEvent.change(within(form).getByLabelText("Nama hadiah"), { target: { value: " Roti Kukus gratis " } });
+      fireEvent.click(within(form).getByRole("button", { name: "Simpan" }));
+
+      await waitFor(() =>
+        expect(api.addLoyaltyReward).toHaveBeenCalledWith({ stamps: 7, label: "Roti Kukus gratis", short: "Roti Kukus", kind: "bun" })
+      );
+      expect(await screen.findByText("Hadiah ditambahkan.")).toBeInTheDocument();
+      expect(within(card).queryByRole("form", { name: "Tambah hadiah" })).not.toBeInTheDocument();
+      expect(within(card).getByRole("listitem", { name: "Stamp ke-7 · Roti Kukus gratis" })).toBeInTheDocument();
+      // On its stamp in Preview kartu.
+      fireEvent.click(within(card).getByRole("button", { name: "Preview kartu" }));
+      expect(within(screen.getByRole("figure", { name: "Contoh kartu" })).getByRole("listitem", { name: "Stamp 7 · Roti Kukus" })).toBeInTheDocument();
+    });
+
+    it("adds no reward once the card's last stamp has one: the card is full", async () => {
+      const card = await openProgramPromo();
+
+      expect(within(card).getByRole("button", { name: "Tambah hadiah" })).toBeDisabled();
+      expect(within(card).getByText("Kartu penuh: stamp ke-10 sudah ada hadiahnya.")).toBeInTheDocument();
+      fireEvent.click(within(card).getByRole("button", { name: "Tambah hadiah" }));
+      expect(within(card).queryByRole("form", { name: "Tambah hadiah" })).not.toBeInTheDocument();
+    });
+
+    it("moves a reward to another stamp, sending only what changed", async () => {
+      api.updateLoyaltyReward.mockResolvedValue(answer(hq({ rewards: [{ ...REWARDS[0], stamps: 6 }, REWARDS[1]] })));
+      const card = await openProgramPromo();
+
+      const button = within(card).getByRole("button", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" });
+      expect(button).toHaveTextContent("Ubah stamp");
+      fireEvent.click(button);
+      const form = within(card).getByRole("form", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" });
+      expect(within(form).getByLabelText("Stamp ke-")).toHaveValue(5);
+      expect(within(form).getByLabelText("Nama hadiah")).toHaveValue("Minuman gratis");
+      fireEvent.change(within(form).getByLabelText("Stamp ke-"), { target: { value: "6" } });
+      fireEvent.click(within(form).getByRole("button", { name: "Simpan" }));
+
+      await waitFor(() => expect(api.updateLoyaltyReward).toHaveBeenCalledWith({ id: 1, stamps: 6 }));
+      expect(await screen.findByText("Hadiah disimpan.")).toBeInTheDocument();
+      expect(within(card).getByRole("listitem", { name: "Stamp ke-6 · Minuman gratis" })).toBeInTheDocument();
+    });
+
+    it("renames a reward, its name and picture on the card too", async () => {
+      api.updateLoyaltyReward.mockResolvedValue(answer(hq()));
+      const card = await openProgramPromo();
+
+      fireEvent.click(within(card).getByRole("button", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" }));
+      const form = within(card).getByRole("form", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" });
+      fireEvent.change(within(form).getByLabelText("Nama hadiah"), { target: { value: "Kopi Susu gratis " } });
+      fireEvent.click(within(form).getByRole("button", { name: "Simpan" }));
+
+      await waitFor(() =>
+        expect(api.updateLoyaltyReward).toHaveBeenCalledWith({ id: 1, label: "Kopi Susu gratis", short: "Kopi Susu" })
+      );
+      // Still a drink: the same picture, not sent. A bread now: its picture.
+      fireEvent.click(within(card).getByRole("button", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" }));
+      const again = within(card).getByRole("form", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" });
+      fireEvent.change(within(again).getByLabelText("Nama hadiah"), { target: { value: "Roti Bakar gratis" } });
+      fireEvent.click(within(again).getByRole("button", { name: "Simpan" }));
+
+      await waitFor(() =>
+        expect(api.updateLoyaltyReward).toHaveBeenLastCalledWith({ id: 1, label: "Roti Bakar gratis", short: "Roti Bakar", kind: "bun" })
+      );
+    });
+
+    it("switches a reward off from its row once confirmed, into Hadiah nonaktif, and back on", async () => {
+      const off = { ...REWARDS[0], active: false };
+      api.updateLoyaltyReward
+        .mockResolvedValueOnce(answer(hq({ rewards: [off, REWARDS[1]] })))
+        .mockResolvedValueOnce(answer(hq()));
+      const card = await openProgramPromo();
+      expect(within(card).queryByRole("button", { name: /Hadiah nonaktif/ })).not.toBeInTheDocument();
+
+      // Beside Ubah stamp, not in its form.
+      fireEvent.click(within(card).getByRole("button", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" }));
+      const form = within(card).getByRole("form", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" });
+      expect(within(form).queryByRole("switch")).not.toBeInTheDocument();
+      expect(within(form).queryByRole("button", { name: /Nonaktifkan/ })).not.toBeInTheDocument();
+      fireEvent.click(within(form).getByRole("button", { name: "Batal" }));
+      const button = within(card).getByRole("button", { name: "Nonaktifkan Stamp ke-5 · Minuman gratis" });
+      expect(button).toHaveTextContent("Nonaktifkan");
+      // Asked first: Batal leaves it on.
+      fireEvent.click(button);
+      let dialog = screen.getByRole("dialog", { name: "Nonaktifkan hadiah?" });
+      expect(dialog).toHaveTextContent("Stamp ke-5 · Minuman gratis tidak diberikan lagi ke member");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(api.updateLoyaltyReward).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      dialog = screen.getByRole("dialog", { name: "Nonaktifkan hadiah?" });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Nonaktifkan" }));
+
+      await waitFor(() => expect(api.updateLoyaltyReward).toHaveBeenCalledWith({ id: 1, active: false }));
+      expect(await screen.findByText("Hadiah dinonaktifkan.")).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      // Out of Hadiah, kept apart (closed until opened).
+      const rows = within(within(card).getByRole("list", { name: "Hadiah" })).getAllByRole("listitem");
+      expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual(["Stamp ke-10 · Makanan gratis"]);
+      expect(within(card).queryByRole("list", { name: "Hadiah nonaktif" })).not.toBeInTheDocument();
+      fireEvent.click(within(card).getByRole("button", { name: "Hadiah nonaktif (1) ▾" }));
+      const inactive = within(card).getByRole("listitem", { name: "Minuman gratis" });
+      expect(inactive).toHaveTextContent("stamp ke-5");
+
+      // Still on its stamp: back at once.
+      fireEvent.click(within(inactive).getByRole("button", { name: "Aktifkan Minuman gratis" }));
+      await waitFor(() => expect(api.updateLoyaltyReward).toHaveBeenLastCalledWith({ id: 1, active: true }));
+      expect(await screen.findByText("Hadiah diaktifkan lagi.")).toBeInTheDocument();
+      expect(within(card).getByRole("listitem", { name: "Stamp ke-5 · Minuman gratis" })).toBeInTheDocument();
+    });
+
+    it("frees the card for a new reward: a switched-off one on the last stamp doesn't fill it", async () => {
+      api.getLoyaltyProgram.mockResolvedValue(answer(hq({ rewards: [REWARDS[0], { ...REWARDS[1], active: false }] })));
+      const card = await openProgramPromo();
+
+      expect(within(card).getByRole("button", { name: "Tambah hadiah" })).toBeEnabled();
+      expect(within(card).queryByText(/Kartu penuh/)).not.toBeInTheDocument();
+    });
+
+    it("puts a reward whose stamp another took back on a free stamp, saying what loyalty refused", async () => {
+      const full = "Kartu sudah penuh: stamp ke-10 sudah ada hadiahnya.";
+      // Makanan gratis was claimed, switched off, and its stamp went to Kopi gratis.
+      const moved = { ...REWARDS[1], stamps: null, active: false };
+      const kopi = { id: 3, stamps: 10, label: "Kopi gratis", short: "Kopi", kind: "drink", active: true, promo_menu_item_id: null, deletable: true };
+      api.getLoyaltyProgram.mockResolvedValue(answer(hq({ rewards: [REWARDS[0], kopi, moved] })));
+      api.updateLoyaltyReward.mockRejectedValueOnce({
+        response: { status: 422, data: { message: full, details: { errors: { stamps: [full] } } } },
+      });
+      const card = await openProgramPromo();
+
+      fireEvent.click(within(card).getByRole("button", { name: "Hadiah nonaktif (1) ▾" }));
+      const row = within(card).getByRole("listitem", { name: "Makanan gratis" });
+      expect(row).not.toHaveTextContent("stamp ke-");
+      // Claimed: kept, no Hapus.
+      expect(within(row).queryByRole("button", { name: "Hapus Makanan gratis" })).not.toBeInTheDocument();
+      fireEvent.click(within(row).getByRole("button", { name: "Aktifkan Makanan gratis" }));
+      expect(api.updateLoyaltyReward).not.toHaveBeenCalled();
+
+      const form = within(row).getByRole("form", { name: "Aktifkan Makanan gratis" });
+      fireEvent.change(within(form).getByLabelText("Stamp ke-"), { target: { value: "3" } });
+      fireEvent.click(within(form).getByRole("button", { name: "Aktifkan" }));
+
+      await waitFor(() => expect(api.updateLoyaltyReward).toHaveBeenCalledWith({ id: 2, active: true, stamps: 3 }));
+      expect(await within(form).findByText(full)).toBeInTheDocument();
+    });
+
+    it("deletes only a reward never handed over, once confirmed", async () => {
+      api.deleteLoyaltyReward.mockResolvedValue(answer(hq({ rewards: [REWARDS[1]] })));
+      const card = await openProgramPromo();
+
+      // Stamp 10 was handed over already: kept.
+      fireEvent.click(within(card).getByRole("button", { name: "Ubah stamp Stamp ke-10 · Makanan gratis" }));
+      let form = within(card).getByRole("form", { name: "Ubah stamp Stamp ke-10 · Makanan gratis" });
+      expect(within(form).queryByRole("button", { name: "Hapus hadiah" })).not.toBeInTheDocument();
+      expect(within(form).getByText("Sudah diklaim member, jadi tidak bisa dihapus.")).toBeInTheDocument();
+      fireEvent.click(within(form).getByRole("button", { name: "Batal" }));
+
+      fireEvent.click(within(card).getByRole("button", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" }));
+      form = within(card).getByRole("form", { name: "Ubah stamp Stamp ke-5 · Minuman gratis" });
+      expect(within(form).queryByText(/tidak bisa dihapus/)).not.toBeInTheDocument();
+      fireEvent.click(within(form).getByRole("button", { name: "Hapus hadiah" }));
+      expect(api.deleteLoyaltyReward).not.toHaveBeenCalled();
+      fireEvent.click(within(form).getByRole("button", { name: "Hapus" }));
+
+      await waitFor(() => expect(api.deleteLoyaltyReward).toHaveBeenCalledWith(1));
+      expect(await screen.findByText("Hadiah dihapus.")).toBeInTheDocument();
+      expect(within(card).queryByRole("listitem", { name: "Stamp ke-5 · Minuman gratis" })).not.toBeInTheDocument();
+    });
+
+    it("shows another outlet the rewards locked, each reward's menu still its own to pick", async () => {
+      api.getLoyaltyProgram.mockResolvedValue(
+        answer(hq({ can_manage: false, outlet: { code: "VOKASI", name: "Outlet Vokasi", is_hq: false } }))
+      );
+      const onEditMenu = vi.fn();
+      renderWithProviders(<PromoProgramSettings onEditMenu={onEditMenu} />, { preloadedState: asAdmin });
+      const card = await screen.findByRole("region", { name: "Stamp Card" });
+
+      expect(within(card).getByText("Aturan dan hadiah diatur dari outlet pusat.")).toBeInTheDocument();
+      expect(within(card).getByText("Outlet ini: Outlet Vokasi")).toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: "Ubah aturan" })).not.toBeInTheDocument();
+      expect(within(card).getByText(/10 stamp per kartu · kartu berlaku 3 bulan/)).toBeInTheDocument();
+      expect(within(card).getByRole("switch", { name: "Stamp Card" })).toBeDisabled();
+      expect(within(card).queryByRole("button", { name: /^Ubah stamp / })).not.toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: "Tambah hadiah" })).not.toBeInTheDocument();
+
+      fireEvent.click(within(card).getByRole("button", { name: "Ubah menu hadiah Stamp ke-10 · Makanan gratis" }));
+      expect(onEditMenu).toHaveBeenCalledWith(60);
+    });
+
+    it("shows kasir the rules' summary without changing anything", async () => {
+      renderWithProviders(<PromoProgramSettings readOnly />, { preloadedState: asCashier });
+      const card = await screen.findByRole("region", { name: "Stamp Card" });
+
+      expect(within(card).getByText(/maks 1 stamp\/hari · 10 stamp per kartu/)).toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: "Ubah aturan" })).not.toBeInTheDocument();
+      expect(within(card).queryByRole("button", { name: "Tambah hadiah" })).not.toBeInTheDocument();
+      expect(within(card).queryByText("Aturan dan hadiah diatur dari outlet pusat.")).not.toBeInTheDocument();
+    });
   });
 
   // Dashboard → Member Stamp Card (tests/integration/dashboard.test.jsx opens it).
@@ -161,6 +513,7 @@ describe("program promo", () => {
       customer: { code: "NSK-000002", name: null, phone: "621234567890" },
       reward: { stamps: 5, label: "Minuman gratis" },
       menu_name: "Loyalty Minuman (Americano)",
+      outlet: { code: "PUSAT", name: "Outlet Pusat" },
       order: { id: 90, code: "NSK-90" },
       cashier: "Kasir Pagi",
     };
@@ -170,6 +523,7 @@ describe("program promo", () => {
       stamp_number: 3,
       card_number: "NSK-000002-01",
       customer: { code: "NSK-000002", name: "Budi", phone: "621234567890" },
+      outlet: { code: "PUSAT", name: "Outlet Pusat" },
       order: { id: 88, code: "NSK-88" },
       cashier: "Kasir Pagi",
     };
@@ -221,12 +575,13 @@ describe("program promo", () => {
         "19/11/26 10:15",
         "01234567890NSK-000002 · Budi",
         "Stamp ke-3NSK-000002-01",
+        "Outlet Pusat",
         "NSK-88",
         "Kasir Pagi",
       ]);
       const given = within(dialog).getByText("Tanpa nota").closest("tr");
       expect(given.cells[2]).toHaveTextContent("Stamp ke-2");
-      expect(given.cells[4]).toHaveTextContent("-");
+      expect(given.cells[5]).toHaveTextContent("-");
       expect(within(dialog).getByText("2 stamp diberikan")).toBeInTheDocument();
       expect(api.getLoyaltyStamps).toHaveBeenCalledWith({ page: 1, perPage: 20, q: "" });
       expect(api.getLoyaltyRedemptions).not.toHaveBeenCalled();
@@ -283,6 +638,18 @@ describe("program promo", () => {
       expect(api.getOrder).toHaveBeenCalledWith(90);
     });
 
+    it("names the outlet of each stamp; another outlet's nota is only its text (its order is in that POS)", async () => {
+      api.getLoyaltyStamps.mockResolvedValue(
+        history([STAMPED, { ...STAMPED, id: 32, outlet: { code: "VOKASI", name: "Outlet Vokasi" }, order: { id: 12, code: "2612-0001" } }])
+      );
+      const region = await openStamps();
+
+      expect(await within(region).findByRole("button", { name: "NSK-88" })).toBeInTheDocument();
+      const other = within(region).getByText("2612-0001");
+      expect(other.closest("button")).toBeNull();
+      expect(other.closest("tr").cells[3]).toHaveTextContent("Outlet Vokasi");
+    });
+
     it("says when no stamp was given yet", async () => {
       api.getLoyaltyStamps.mockResolvedValue(history([]));
       const dialog = await openStamps();
@@ -299,6 +666,7 @@ describe("program promo", () => {
         "01234567890NSK-000002",
         "Stamp ke-5 · Minuman gratis",
         "Loyalty Minuman (Americano)",
+        "Outlet Pusat",
         "NSK-90",
         "Kasir Pagi",
       ]);

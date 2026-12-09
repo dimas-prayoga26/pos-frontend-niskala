@@ -357,6 +357,9 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
   const newChoiceCount = useRef(0);
   const [editingCategory, setEditingCategory] = useState(null);
   const [editingMenuItem, setEditingMenuItem] = useState(null);
+  // Opened from a reward's row of the stamp card (Ubah menu): that reward is
+  // its own, nothing to pick (no Jenis promo, no Hadiah dropdown).
+  const [isRewardFixed, setIsRewardFixed] = useState(false);
   const [isCategoryFormOpen, setIsCategoryFormOpen] = useState(false);
   const [isMenuFormOpen, setIsMenuFormOpen] = useState(false);
   const [menuPendingDelete, setMenuPendingDelete] = useState(null);
@@ -447,8 +450,17 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
   const isLoyaltyProgramActive = loyaltyApi.enabled && Boolean(loyaltyProgramRes?.data?.data?.active);
   const linkedRewardsOf = (menuItemId) =>
     loyaltyRewards.filter((reward) => Number(reward.promo_menu_item_id) === Number(menuItemId));
-  // Hadiah options; a reward another menu gives says which (picking it moves it here).
-  const loyaltyRewardOptions = loyaltyRewards.map((reward) => {
+  // Opened from its reward's row: that reward, shown as text.
+  const fixedReward =
+    isRewardFixed && menuForm.isLoyaltyPromo
+      ? loyaltyRewards.find((reward) => String(reward.id) === String(menuForm.loyaltyRewardId)) || null
+      : null;
+  // A Hadiah Stamp Card menu: free, so no price, discount or gross profit to fill.
+  const isRewardMenuForm = isBundleForm && Boolean(menuForm.isLoyaltyPromo);
+  // Hadiah options: the rewards on the card (one switched off and moved off
+  // it, stamps null, is not); a reward another menu gives says which (picking
+  // it moves it here).
+  const loyaltyRewardOptions = loyaltyRewards.filter((reward) => Number(reward.stamps) > 0).map((reward) => {
     const givenBy = Number(reward.promo_menu_item_id);
     const otherMenu =
       givenBy && givenBy !== Number(getMenuItemId(editingMenuItem)) ? menuItemsById.get(String(givenBy)) : null;
@@ -836,9 +848,11 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
     );
   }, [menuItems, promoSearch, isPromoMenu]);
   // A card each, except a Hadiah Stamp Card the stamp card above already
-  // shows on its reward's row.
+  // shows on its (active) reward's row; one of a switched-off reward keeps its
+  // card, to give it to another reward.
   const promoCards = promoMenus.filter(
-    (item) => !(renderPromoHeader && item.isLoyaltyPromo && linkedRewardsOf(item.id).length > 0)
+    (item) =>
+      !(renderPromoHeader && item.isLoyaltyPromo && linkedRewardsOf(item.id).some((reward) => reward.active))
   );
 
   const menuTotalPages = Math.max(
@@ -1332,7 +1346,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
     setIsCategoryFormOpen(true);
   };
 
-  const startEditMenuItem = (item) => {
+  const startEditMenuItem = (item, { fromRewardRow = false } = {}) => {
     const fixedLines = item.bundleItems || [];
     const choices = item.bundleChoices || [];
     // A choice saved without its menus offers every menu of its category.
@@ -1362,6 +1376,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
       })),
     ];
     setEditingMenuItem(item);
+    setIsRewardFixed(fromRewardRow);
     setMenuFormKind(isPromoMenu(item) ? "promo" : "menu");
     setIsMenuFormOpen(true);
     setMenuForm({
@@ -1371,7 +1386,9 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
       regularPrice: String(item.regularPrice ?? item.price ?? ""),
       discountPercent: Number(item.discountPercent) > 0 ? String(item.discountPercent) : "",
       isLoyaltyPromo: Boolean(item.isLoyaltyPromo),
-      loyaltyRewardId: item.isLoyaltyPromo ? String(linkedRewardsOf(getMenuItemId(item))[0]?.id ?? "") : "",
+      loyaltyRewardId: item.isLoyaltyPromo
+        ? String(linkedRewardsOf(getMenuItemId(item)).find((reward) => Number(reward.stamps) > 0)?.id ?? "")
+        : "",
       includeOnlinePlatform: Boolean(item.includeOnlinePlatform),
       onlinePrice:
         item.onlinePrice === null || item.onlinePrice === undefined
@@ -1403,25 +1420,46 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
 
   const startCreateMenuItem = () => {
     setEditingMenuItem(null);
+    setIsRewardFixed(false);
     setMenuFormKind("menu");
     setMenuForm(emptyMenuForm);
     setIsMenuFormOpen(true);
   };
 
-  // Ubah on a reward's row of the stamp card.
+  // Ubah menu on a reward's row of the stamp card.
   const editMenuById = (menuItemId) => {
     const item = menuItemsById.get(String(menuItemId));
-    if (item) startEditMenuItem(item);
+    if (item) startEditMenuItem(item, { fromRewardRow: true });
   };
   // + Tambah Promo: with one Kategori Promo (PROMO) it is picked, and the
   // promo starts with one empty box to fill.
   const startCreatePromo = () => {
     const onlyPromoCategory = promoCategoryIds.size === 1 ? [...promoCategoryIds][0] : "";
     setEditingMenuItem(null);
+    setIsRewardFixed(false);
     setMenuFormKind("promo");
     setMenuForm({
       ...emptyMenuForm,
       categoryId: onlyPromoCategory,
+      bundleItems: onlyPromoCategory ? [newChoiceLine()] : [],
+    });
+    setIsMenuFormOpen(true);
+  };
+  // Atur menu on a reward's row of the stamp card (no menu yet): a new free
+  // Hadiah Stamp Card promo for that reward, which stays fixed. Tambah Promo
+  // makes only Paket biasa.
+  const startCreateRewardMenu = (rewardId) => {
+    const onlyPromoCategory = promoCategoryIds.size === 1 ? [...promoCategoryIds][0] : "";
+    setEditingMenuItem(null);
+    setIsRewardFixed(true);
+    setMenuFormKind("promo");
+    setMenuForm({
+      ...emptyMenuForm,
+      categoryId: onlyPromoCategory,
+      isLoyaltyPromo: true,
+      loyaltyRewardId: String(rewardId),
+      regularPrice: "0",
+      discountPercent: "100",
       bundleItems: onlyPromoCategory ? [newChoiceLine()] : [],
     });
     setIsMenuFormOpen(true);
@@ -1790,10 +1828,14 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
             <div className="mb-4 flex flex-col gap-2 border-b border-[#333] pb-4 sm:flex-row sm:items-start sm:justify-between">
               <div>
                 <h3 className="text-lg font-bold text-[#f5f5f5]">
-                  {`${editingMenuItem ? "Ubah" : "Tambah"} ${menuFormKind === "promo" ? "Promo" : "Menu"}`}
+                  {fixedReward
+                    ? `${editingMenuItem ? "Ubah" : "Atur"} menu hadiah`
+                    : `${editingMenuItem ? "Ubah" : "Tambah"} ${menuFormKind === "promo" ? "Promo" : "Menu"}`}
                 </h3>
                 <p className="mt-1 text-sm text-[#ababab]">
-                  {isBundleForm
+                  {fixedReward
+                    ? "Isi menu yang bisa dipilih pelanggan saat menukar hadiah ini di outlet ini."
+                    : isBundleForm
                     ? "Isi data paket, harga, dan menu isinya."
                     : "Isi data menu, harga, dan komposisi resep."}
                 </p>
@@ -1822,7 +1864,21 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                 never sold from the grid. With loyalty off (Pengaturan → API)
                 or the stamp card off it stays listed, disabled; the menu
                 keeps its kind meanwhile. */}
-            {isBundleForm && (
+            {isBundleForm && fixedReward && (
+              <div className="mt-4 text-sm font-semibold text-[#ababab]">
+                <span>Hadiah Stamp Card</span>
+                <p
+                  aria-label="Hadiah Stamp Card"
+                  className="mt-2 rounded-lg border border-[#333] bg-[#1f1f1f] px-4 py-3 text-sm font-semibold text-[#f5f5f5]"
+                >
+                  {loyaltyRewardOptionLabel(fixedReward.stamps, loyaltyRewards)}
+                </p>
+              </div>
+            )}
+            {/* Only for a Hadiah Stamp Card promo opened from the promo list
+                (one made before, or of a switched-off reward): a new promo is
+                Paket biasa, a new reward menu comes from its reward's row. */}
+            {isBundleForm && !fixedReward && Boolean(editingMenuItem?.isLoyaltyPromo) && (
               <div className="mt-4 text-sm font-semibold text-[#ababab]">
                 <span>Jenis promo</span>
                 <select
@@ -2164,6 +2220,15 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
               </p>
             </div>
             )}
+            {isRewardMenuForm ? (
+              <div className="mt-4 flex items-center justify-between gap-3 rounded-lg bg-[#262626] px-4 py-3">
+                <span className="text-sm font-semibold text-[#ababab]">Harga</span>
+                <span aria-label="Harga hadiah" className="text-sm font-bold text-emerald-300">
+                  Gratis – otomatis saat ditukar
+                </span>
+              </div>
+            ) : (
+            <>
             <div className="mt-4">
               <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <span className="text-sm font-semibold text-[#ababab]">
@@ -2301,6 +2366,8 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                 </div>
               </label>
             </div>
+            </>
+            )}
             <div className="mt-4">
               <label className="block text-sm font-semibold text-[#ababab]">
                 Upload Image
@@ -2361,7 +2428,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
               >
                 {menuItemMutation.isPending
                   ? "Menyimpan..."
-                  : editingMenuItem
+                  : editingMenuItem || fixedReward
                     ? "Simpan"
                     : "Tambah"}
               </button>
@@ -2379,6 +2446,13 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
 
       {activeSection === "promos" && (
         <div className="space-y-4">
+          {/* The stamp card, its rewards and the menu each gives (Atur menu / Ubah menu). */}
+          {renderPromoHeader?.({
+            onEditMenu: canManage ? editMenuById : null,
+            onCreateMenu: canManage ? startCreateRewardMenu : null,
+            readOnly: !canManage,
+          })}
+          {/* The promos sold, under the stamp card: their search and Tambah Promo. */}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
             <input
               value={promoSearch}
@@ -2395,8 +2469,6 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
               Tambah Promo
             </button>
           </div>
-          {/* The stamp card, its rewards and the menu each gives (Ubah opens it). */}
-          {renderPromoHeader?.({ onEditMenu: canManage ? editMenuById : null, readOnly: !canManage })}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {promoCards.map((item) => {
               const rewards = item.isLoyaltyPromo ? linkedRewardsOf(item.id) : [];
@@ -2409,7 +2481,13 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                     !loyaltyApi.enabled
                       ? "loyalty tidak aktif"
                       : rewards.length
-                        ? rewards.map((reward) => loyaltyRewardOptionLabel(reward.stamps, loyaltyRewards)).join(", ")
+                        ? rewards
+                            .map((reward) =>
+                              Number(reward.stamps) > 0
+                                ? loyaltyRewardOptionLabel(reward.stamps, loyaltyRewards)
+                                : `${reward.label} (nonaktif)`
+                            )
+                            .join(", ")
                         : "belum dipilih hadiahnya",
                   ]
                 : [

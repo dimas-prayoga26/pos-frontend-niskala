@@ -1,0 +1,159 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import * as api from "../../src/https/index";
+import * as receiptPrint from "../../src/utils/printReceipt";
+import { buildStickerPrintHtml, getStickerSize } from "../../src/features/stickers/utils/stickerPrintHtml";
+import { buildThermerStickerEntries } from "../../src/features/stickers/utils/thermerStickers";
+import { printStickers } from "../../src/features/stickers/utils/printStickers";
+
+vi.mock("../../src/https/index", async (importOriginal) => ({
+  ...(await importOriginal()),
+  createThermalPrintUrl: vi.fn(),
+}));
+vi.mock("../../src/utils/printReceipt", async (importOriginal) => ({
+  ...(await importOriginal()),
+  isAndroidDevice: vi.fn(),
+  openBluetoothPrintApp: vi.fn(() => () => {}),
+}));
+
+const sticker = (number, extra = {}) => ({
+  key: `s${number}`,
+  customerName: "Budi Santoso Wijayakusuma",
+  serviceLabel: "Take Away",
+  orderNumber: "#0004",
+  dateText: "08/12/26 09:42",
+  menuName: "Niskala Coconut Coffee",
+  variant: "Ice",
+  note: "less sugar, tanpa es batu ya kak",
+  number,
+  total: 2,
+  ...extra,
+});
+
+describe("Stiker on receipt paper (tes)", () => {
+  beforeEach(() => {
+    api.createThermalPrintUrl.mockReset();
+    receiptPrint.isAndroidDevice.mockReset();
+    receiptPrint.openBluetoothPrintApp.mockClear();
+  });
+
+  it("prints the stickers as wide as the receipt one under another on a laptop, cut along a dashed line", () => {
+    const html = buildStickerPrintHtml([sticker(1), sticker(2)], { size: getStickerSize("struk58") });
+
+    expect(html).toContain("@page { size: 58mm auto; margin: 0; }");
+    // As wide as the receipt's text, growing with what it holds.
+    expect(html).toContain("width: 46mm;");
+    expect(html).toMatch(/\.sticker \{ border: 0\.3mm dashed #000[^}]*break-after: auto/);
+    expect(html).toContain(".sticker { height: auto; min-height: 23mm;");
+    // Letters big enough to read off a cup, not the label's 6-7 pt.
+    expect(html).toContain(".head { font-size: 12pt; }");
+    expect(html).toContain(".menu { font-size: 13pt;");
+
+    const wide = buildStickerPrintHtml([sticker(1)], { size: getStickerSize("struk80") });
+    expect(wide).toContain("size: 80mm auto");
+    expect(wide).toContain("width: 70mm;");
+    expect(wide).toContain(".menu { font-size: 19.8pt;");
+  });
+
+  it("gives Thermer a sticker as wide as the paper, the menu in double size, then a cut line", () => {
+    const entries = buildThermerStickerEntries([sticker(1), sticker(2, { note: "" })], { lineWidth: 32 });
+    const lines = entries.map((entry) => entry.content);
+
+    const foot = `${"2 cup".padEnd(18)}08/12/26 09:42`;
+    const service = `${"TAKE AWAY".padEnd(27)}#0004`;
+    expect(lines.slice(0, 7)).toEqual([
+      "Budi Santoso Wijayakusuma    1/2",
+      service,
+      "Niskala Coconut",
+      "Coffee Ice",
+      "* less sugar, tanpa es batu ya",
+      "kak",
+      foot,
+    ]);
+    lines.slice(0, 7).forEach((line) => expect(line.length).toBeLessThanOrEqual(32));
+    expect(lines[7]).toBe("- ".repeat(16).trimEnd());
+    expect(entries[0]).toMatchObject({ type: 0, bold: 1, align: 0, format: 0 });
+    // A double size character takes two: 16 to a line.
+    expect(entries[2]).toMatchObject({ bold: 1, format: 2 });
+    expect(entries[4].format).toBe(0);
+    // The second sticker has no catatan line.
+    expect(lines.slice(9, 14)).toEqual(["Budi Santoso Wijayakusuma    2/2", service, "Niskala Coconut", "Coffee Ice", foot]);
+    // A long name is cut to leave room for the number.
+    expect(buildThermerStickerEntries([sticker(1, { customerName: "Budi Santoso Wijayakusuma Pratama" })])[0].content).toBe(
+      "Budi Santoso Wijayakusuma Pr 1/2"
+    );
+    expect(buildThermerStickerEntries([sticker(1)], { lineWidth: 48 }).at(-2).content).toBe("- ".repeat(24).trimEnd());
+  });
+
+  it("prints 38 × 19 and 19 × 38 at their real size on 58 mm receipt paper", () => {
+    const landscape = buildStickerPrintHtml([sticker(1), sticker(2)], { size: getStickerSize("struk58-38x19") });
+    expect(landscape).toContain("@page { size: 58mm auto; margin: 0; }");
+    expect(landscape).toContain("width: 38mm; height: 19mm;");
+    expect(landscape).toContain("border: 0.3mm dashed #000");
+    // The label's own letters, not the bigger receipt paper ones.
+    expect(landscape).toContain(".menu { font-size: 7.2pt;");
+    expect(landscape).not.toContain("height: auto");
+
+    const portrait = buildStickerPrintHtml([sticker(1)], { size: getStickerSize("struk58-19x38") });
+    expect(portrait).toContain("width: 19mm; height: 38mm;");
+    expect(portrait).toContain(".row { flex-direction: column;");
+    expect(portrait).toContain("size: 58mm auto");
+  });
+
+  it("gives Thermer a 38 × 19 sticker 25 characters wide, and a 19 × 38 one 12 wide, a thing per line", () => {
+    const landscape = buildThermerStickerEntries([sticker(1)], { lineWidth: 32, size: getStickerSize("struk58-38x19") });
+    expect(landscape.map((entry) => entry.content)).toEqual([
+      "Budi Santoso Wijayaku 1/2",
+      `${"TAKE AWAY".padEnd(20)}#0004`,
+      "Niskala Coconut Coffee",
+      "Ice",
+      "* less sugar, tanpa es",
+      `${"2 cup".padEnd(11)}08/12/26 09:42`,
+      "- ".repeat(16).trimEnd(),
+      " ",
+    ]);
+    expect(landscape.every((entry) => entry.format === 0)).toBe(true);
+
+    const portrait = buildThermerStickerEntries([sticker(1)], { lineWidth: 32, size: getStickerSize("struk58-19x38") });
+    expect(portrait.map((entry) => entry.content).slice(0, -2)).toEqual([
+      "1/2",
+      "Budi Santoso",
+      "TAKE AWAY",
+      "#0004",
+      "Niskala",
+      "Coconut",
+      "* less",
+      "2 cup",
+      "08/12/26",
+      "09:42",
+    ]);
+  });
+
+  it("refuses more stickers than one Thermer print link holds", () => {
+    const many = Array.from({ length: 30 }, (_, index) => sticker(index + 1));
+    expect(() => buildThermerStickerEntries(many)).toThrow(/Terlalu banyak stiker/);
+  });
+
+  it("sends receipt paper stickers to Thermer on Android through the receipt's print link", async () => {
+    receiptPrint.isAndroidDevice.mockReturnValue(true);
+    api.createThermalPrintUrl.mockResolvedValue({ data: { data: { url: "https://pos.test/api/order/4/thermal-print/abc" } } });
+
+    await expect(printStickers([sticker(1)], { size: getStickerSize("struk58"), orderId: 4 })).resolves.toBe(true);
+
+    expect(api.createThermalPrintUrl).toHaveBeenCalledWith({ orderId: 4, payload: expect.any(Array) });
+    expect(api.createThermalPrintUrl.mock.calls[0][0].payload[0].content).toMatch(/1\/2$/);
+    expect(receiptPrint.openBluetoothPrintApp).toHaveBeenCalledWith(
+      expect.objectContaining({ responseUrl: "https://pos.test/api/order/4/thermal-print/abc" })
+    );
+    await expect(printStickers([sticker(1)], { size: getStickerSize("struk58") })).rejects.toThrow(/Belum ada order/);
+  });
+
+  it("keeps label sizes, and laptops, off Thermer", () => {
+    receiptPrint.isAndroidDevice.mockReturnValue(true);
+    printStickers([sticker(1)], { size: getStickerSize("38x19"), orderId: 4 });
+    receiptPrint.isAndroidDevice.mockReturnValue(false);
+    printStickers([sticker(1)], { size: getStickerSize("struk58"), orderId: 4 });
+
+    expect(api.createThermalPrintUrl).not.toHaveBeenCalled();
+    document.querySelectorAll("iframe").forEach((frame) => frame.remove());
+  });
+});

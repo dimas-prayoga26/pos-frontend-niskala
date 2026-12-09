@@ -23,6 +23,9 @@ const normalizeDateInput = (value = new Date()) => {
   return new Date(value);
 };
 
+// A Date from what the API sends (MySQL strings read as Jakarta time).
+export const parseAppDate = (value = new Date()) => normalizeDateInput(value);
+
 export const getJakartaParts = (value = new Date()) => {
   const date = normalizeDateInput(value);
 

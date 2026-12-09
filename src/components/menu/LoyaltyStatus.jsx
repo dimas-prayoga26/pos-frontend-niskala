@@ -31,8 +31,8 @@ const errorMessage = (error) => error?.response?.data?.message || "Loyalty tidak
 const NEW_NUMBER_TEXT = "text-green-400";
 const REGISTERED_TEXT = "text-[#AFA087]";
 
-// claim: a scanned stamp card voucher ({ id, phone, stamps, label }) whose
-// reward goes in the order, like Tukar, once this number is looked up;
+// claim: a scanned stamp card voucher ({ id, phone, rewardId, stamps, label })
+// whose reward goes in the order, like Tukar, once this number is looked up;
 // onClaimDone is called when it is dealt with.
 const LoyaltyStatus = ({ phone, claim = null, onClaimDone }) => {
   const dispatch = useDispatch();
@@ -123,14 +123,16 @@ const LoyaltyStatus = ({ phone, claim = null, onClaimDone }) => {
     onClaimDone?.();
     if (!lookedUp) return; // the lookup failed: its message is shown below
 
-    const reward = (lookedUp.ready_rewards || []).find(
-      (candidate) => Number(candidate.stamps) === Number(claim.stamps)
-    );
+    // The voucher's reward by its id; by its stamp from a loyalty app without ids.
+    const readyRewards = lookedUp.ready_rewards || [];
+    const reward =
+      (claim.rewardId && readyRewards.find((candidate) => Number(candidate.id) === Number(claim.rewardId))) ||
+      readyRewards.find((candidate) => !claim.rewardId && Number(candidate.stamps) === Number(claim.stamps));
     if (!reward) {
       enqueueSnackbar(`${claim.label} belum bisa ditukar.`, { variant: "warning" });
       return;
     }
-    if ((Number(reward.count) || 0) - loyaltyLinesOf(cart, reward.stamps).length <= 0) {
+    if ((Number(reward.count) || 0) - loyaltyLinesOf(cart, reward).length <= 0) {
       enqueueSnackbar(`${reward.label} sudah di pesanan.`, { variant: "info" });
       return;
     }
@@ -204,14 +206,15 @@ const LoyaltyStatus = ({ phone, claim = null, onClaimDone }) => {
       {readyRewards.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {readyRewards.map((reward) => {
-            const left = (Number(reward.count) || 0) - loyaltyLinesOf(cart, reward.stamps).length;
+            const left = (Number(reward.count) || 0) - loyaltyLinesOf(cart, reward).length;
             const rewardMenu = findLoyaltyRewardMenu(catalog, reward.promo_menu_item_id);
+            const key = reward.id ?? `stamp-${reward.stamps}`;
 
-            // No Promo loyalty menu linked to it yet (Program Promo).
+            // No Promo loyalty menu of this outlet linked to it yet (Program Promo).
             if (!rewardMenu) {
               return (
                 <span
-                  key={reward.stamps}
+                  key={key}
                   className="inline-flex items-center gap-1 rounded-md border border-dashed border-[#AFA087]/50 px-3 py-1.5"
                 >
                   <MdRedeem size={14} />
@@ -224,7 +227,7 @@ const LoyaltyStatus = ({ phone, claim = null, onClaimDone }) => {
             if (left <= 0) {
               return (
                 <span
-                  key={reward.stamps}
+                  key={key}
                   className="inline-flex items-center gap-1 rounded-md border border-[#AFA087]/50 px-3 py-1.5 font-semibold"
                 >
                   <MdRedeem size={14} />
@@ -235,7 +238,7 @@ const LoyaltyStatus = ({ phone, claim = null, onClaimDone }) => {
 
             return (
               <button
-                key={reward.stamps}
+                key={key}
                 type="button"
                 onClick={() => giveReward(reward, rewardMenu)}
                 className="inline-flex items-center gap-1 rounded-md bg-[#a79981] px-3 py-1.5 font-semibold text-[#101010] transition hover:bg-[#b9aa91]"

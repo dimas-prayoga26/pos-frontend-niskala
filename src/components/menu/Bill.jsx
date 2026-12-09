@@ -134,6 +134,8 @@ const Bill = () => {
       phone: orderType === "Offline" ? customerData.customerPhone?.trim() || "" : "",
     },
     orderType,
+    // Stiker cup: Dine In / Take Away, asked of Offline orders only.
+    serviceType: orderType === "Offline" ? customerData.serviceType || "Dine In" : undefined,
     orderDate: orderType === "Online" ? customerData.orderDate || "" : undefined,
     orderPlatformId: customerData.orderPlatformId || null,
     orderPlatform: customerData.orderPlatform || "",
