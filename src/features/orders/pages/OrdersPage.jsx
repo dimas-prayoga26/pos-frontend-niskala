@@ -62,7 +62,7 @@ const OrdersPage = () => {
             Orders
           </h1>
         </div>
-        <OrderDateRangeFilter dateRange={dateRange} onChange={setDateRange} />
+        <OrderDateRangeFilter dateRange={dateRange} onChange={setDateRange} resetToToday />
       </div>
 
       <OrdersSummary

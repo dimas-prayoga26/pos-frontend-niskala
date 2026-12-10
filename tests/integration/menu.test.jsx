@@ -704,7 +704,7 @@ describe("kategori promo", () => {
     expect(hppCell.textContent.replace(/\s/g, " ")).toBe("Rp 4.000Nasi Daun Jeruk: Rp 4.100");
   });
 
-  it("shows each menu's persentase: its price over the HPP, no overhead added", async () => {
+  it("shows each menu's persentase keuntungan: its margin, (price − HPP) ÷ price", async () => {
     api.getMenuItems.mockResolvedValue({
       data: {
         data: [
@@ -720,17 +720,17 @@ describe("kategori promo", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Menu Items" }));
     expect(await screen.findByRole("columnheader", { name: "Persentase Keuntungan" })).toBeInTheDocument();
-    const factorOf = (name) => {
+    const marginOf = (name) => {
       const cells = within(screen.getByText(name).closest("tr")).getAllByRole("cell");
       return cells[7].textContent;
     };
-    // 15.000 / 2.556: no 30% is added to the HPP.
-    expect(factorOf("Americano")).toBe("587%");
-    // Below 100%: the price does not cover the HPP.
-    expect(factorOf("Rugi")).toBe("83%");
+    // (15.000 − 2.556) ÷ 15.000: of every sale, 83% is gross profit.
+    expect(marginOf("Americano")).toBe("83%");
+    // Below 0%: the price does not cover the HPP.
+    expect(marginOf("Rugi")).toBe("-20%");
     // No price or no HPP: nothing to show.
-    expect(factorOf("Gratis")).toBe("-");
-    expect(factorOf("Tanpa Resep")).toBe("-");
+    expect(marginOf("Gratis")).toBe("-");
+    expect(marginOf("Tanpa Resep")).toBe("-");
     // A package is listed in Promo, not here.
     expect(screen.queryByText("Paket")).not.toBeInTheDocument();
   });

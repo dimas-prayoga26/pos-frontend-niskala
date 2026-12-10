@@ -209,18 +209,18 @@ const bundleLineKey = (line) => {
   if (!line.isChoice) return String(line.menuItemId);
   return line.categoryId ? `category:${line.categoryId}` : `choice:${line.choiceId}`;
 };
-// Persentase: the harga reguler over the HPP, with no overhead added, e.g.
-// Americano Rp 15.000 / 2.556 = 587%. Below 100% the price does not cover
-// the HPP. null without a price or an HPP (a package's HPP is counted per
-// sale).
-const pricingFactorOf = (item) => {
+// Persentase Keuntungan: the margin, the share of the harga reguler left
+// once the HPP is paid, (harga − HPP) ÷ harga, e.g. Americano
+// (15.000 − 2.556) ÷ 15.000 = 83%. Below 0% the price does not cover the
+// HPP. null without a price or an HPP (a package's HPP is counted per sale).
+const marginOf = (item) => {
   const price = Number(item?.regularPrice ?? item?.price ?? 0);
   const hpp = isPackageMenu(item) ? 0 : Number(item?.hppCost ?? item?.hpp ?? 0);
   if (!(price > 0) || !(hpp > 0)) return null;
-  return price / hpp;
+  return (price - hpp) / price;
 };
-const formatFactor = (factor) =>
-  `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(factor * 100)}%`;
+const formatPercent = (ratio) =>
+  `${new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(ratio * 100)}%`;
 // Normal price of one portion of a line; a choice has none (the cashier
 // picks the menus).
 const getBundleLinePrice = (line, menuItemsById) => {
@@ -2525,7 +2525,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                     <th className="p-3">Harga Online</th>
                     <th className="p-3">HPP</th>
                     <th className="p-3">Untung Kotor</th>
-                    <th className="p-3" title="Harga reguler ÷ HPP">Persentase Keuntungan</th>
+                    <th className="p-3" title="(Harga reguler − HPP) ÷ Harga reguler">Persentase Keuntungan</th>
                     <th className="p-3 text-center">Status</th>
                     {canManage && <th className="p-3 text-center">Aksi</th>}
                   </tr>
@@ -2590,11 +2590,11 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                       </td>
                       <td className="p-4 text-sm font-semibold">
                         {(() => {
-                          const factor = pricingFactorOf(item);
-                          if (factor === null) return <span className="text-[#ababab]">-</span>;
+                          const margin = marginOf(item);
+                          if (margin === null) return <span className="text-[#ababab]">-</span>;
                           return (
-                            <span className={factor < 1 ? "text-red-300" : "text-emerald-200"} title={`${formatFactor(factor)} dari HPP`}>
-                              {formatFactor(factor)}
+                            <span className={margin < 0 ? "text-red-300" : "text-emerald-200"} title={`${formatPercent(margin)} dari harga jual`}>
+                              {formatPercent(margin)}
                             </span>
                           );
                         })()}
