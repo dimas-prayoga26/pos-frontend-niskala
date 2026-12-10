@@ -1,13 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
-import { useNavigate } from "react-router-dom";
 import { getCategories, updateStickerCategories } from "../../../https";
 
 // Pengaturan → Stiker: the categories whose menus get a cup sticker each. A
 // Kategori Promo is not listed: a package's menus decide.
 export default function StickerCategorySettings() {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   // Changes not saved yet: category id → printSticker.
   const [draft, setDraft] = useState({});
@@ -45,13 +43,6 @@ export default function StickerCategorySettings() {
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <h3 className="text-lg font-bold text-[#f5f5f5]">Kategori Stiker</h3>
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => navigate("/stiker")}
-            className="rounded-lg bg-[#333] px-4 py-2 text-sm font-bold text-[#f5f5f5] hover:bg-[#3a3a3a]"
-          >
-            Buka Halaman Stiker
-          </button>
           {isDirty && (
             <button
               type="button"

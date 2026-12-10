@@ -1,29 +1,21 @@
-// What this device remembers of the Stiker page: the label size and, while
-// Cetak otomatis is on, since when (orders made before it are not printed).
+// The label size this device prints the stickers at (Pengaturan → Stiker).
+// The key keeps its old name so a device keeps the size it had.
 import { DEFAULT_STICKER_SIZE, getStickerSize } from "./stickerPrintHtml";
 
 const SIZE_KEY = "pos.stickerStation.size";
-const AUTO_SINCE_KEY = "pos.stickerStation.autoSince";
 
-const read = (key) => {
+export const readStickerSize = () => {
   try {
-    return window.localStorage.getItem(key) || "";
+    return getStickerSize(window.localStorage.getItem(SIZE_KEY) || DEFAULT_STICKER_SIZE.id);
   } catch {
-    return "";
+    return DEFAULT_STICKER_SIZE;
   }
 };
 
-const write = (key, value) => {
+export const saveStickerSize = (id) => {
   try {
-    if (value) window.localStorage.setItem(key, value);
-    else window.localStorage.removeItem(key);
+    window.localStorage.setItem(SIZE_KEY, id);
   } catch {
     // Private mode: kept for this visit only.
   }
 };
-
-export const readStickerSize = () => getStickerSize(read(SIZE_KEY) || DEFAULT_STICKER_SIZE.id);
-export const saveStickerSize = (id) => write(SIZE_KEY, id);
-
-export const readAutoPrintSince = () => read(AUTO_SINCE_KEY);
-export const saveAutoPrintSince = (value) => write(AUTO_SINCE_KEY, value);

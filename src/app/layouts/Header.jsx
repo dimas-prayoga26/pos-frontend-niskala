@@ -6,7 +6,7 @@ import { useSelector } from "react-redux";
 import { IoLogOut } from "react-icons/io5";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useLogout } from "../../features/auth";
-import { MdDashboard, MdLabelOutline, MdRestaurantMenu } from "react-icons/md";
+import { MdDashboard, MdRestaurantMenu } from "react-icons/md";
 
 const Header = () => {
   const userData = useSelector((state) => state.user);
@@ -62,19 +62,6 @@ const Header = () => {
             ) : (
               <MdDashboard className="text-[#f5f5f5] text-xl md:text-2xl" />
             )}
-          </button>
-        )}
-        {canOpenDashboard && (
-          <button
-            type="button"
-            onClick={() => navigate("/stiker")}
-            title="Stiker pesanan"
-            aria-label="Stiker pesanan"
-            className={`rounded-[15px] p-2 md:p-3 cursor-pointer ${
-              location.pathname === "/stiker" ? "bg-[#383838]" : "bg-[#1f1f1f]"
-            }`}
-          >
-            <MdLabelOutline className="text-[#f5f5f5] text-xl md:text-2xl" />
           </button>
         )}
         <div className="bg-[#1f1f1f] rounded-[15px] p-2 md:p-3 cursor-pointer">

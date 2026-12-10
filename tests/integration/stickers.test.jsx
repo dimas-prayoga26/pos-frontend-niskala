@@ -1,9 +1,10 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../src/https/index";
 import * as printer from "../../src/features/stickers/utils/printStickers";
 import * as receiptPrint from "../../src/utils/printReceipt";
-import { StickerCategorySettings, StickerStationPage } from "../../src/features/stickers";
+import { StickerCategorySettings, StickerSizeSettings } from "../../src/features/stickers";
+import Header from "../../src/app/layouts/Header";
 import { OrdersPage } from "../../src/features/orders";
 import MenuPage from "../../src/features/pos/pages/MenuPage";
 import { renderWithProviders } from "../renderWithProviders";
@@ -22,7 +23,8 @@ vi.mock("../../src/utils/printReceipt", async (importOriginal) => ({
   ...(await importOriginal()),
   isAndroidDevice: vi.fn(() => false),
 }));
-vi.mock("../../src/features/stickers/utils/printStickers", () => ({
+vi.mock("../../src/features/stickers/utils/printStickers", async (importOriginal) => ({
+  ...(await importOriginal()),
   printStickers: vi.fn(),
   printHtmlInFrame: vi.fn(),
 }));
@@ -74,107 +76,6 @@ describe("Stiker pesanan", () => {
     receiptPrint.isAndroidDevice.mockReturnValue(false);
   });
 
-  it("prints by itself only the orders made after Cetak otomatis is turned on", async () => {
-    const earlier = makeOrder(70, "Sudah Ada", at(-1000), [line(11, "Es Kopi Susu", 1)]);
-    const foodOnly = makeOrder(71, "Makan", at(-1000), [line(21, "Rice Bowl Ayam", 1)]);
-    let orders = [earlier, foodOnly];
-    api.getOrders.mockImplementation(async () => ({ data: { data: orders } }));
-    const { queryClient } = renderWithProviders(<StickerStationPage />, { route: "/stiker" });
-
-    // An order without drinks has no stickers, so it is not listed.
-    expect(await screen.findByRole("article", { name: "Stiker 2612-0070" })).toBeInTheDocument();
-    expect(screen.queryByText("Makan")).not.toBeInTheDocument();
-    expect(screen.getByText("1 belum dicetak")).toBeInTheDocument();
-
-    const autoSwitch = screen.getByRole("switch", { name: /Cetak otomatis/ });
-    fireEvent.click(autoSwitch);
-    expect(autoSwitch).toHaveAttribute("aria-checked", "true");
-    expect(window.localStorage.getItem("pos.stickerStation.autoSince")).toBeTruthy();
-    // The order already there stays for the barista to print.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(printer.printStickers).not.toHaveBeenCalled();
-
-    // A new order comes in (realtime refetches "orders").
-    const incoming = makeOrder(72, "Budi", at(5000), [line(11, "Es Kopi Susu", 2, { note: "less sugar" })]);
-    orders = [incoming, earlier, foodOnly];
-    await act(() => queryClient.invalidateQueries({ queryKey: ["orders"] }));
-
-    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(1));
-    const [stickers, options] = printer.printStickers.mock.calls[0];
-    expect(stickers.map((sticker) => `${sticker.customerName} ${sticker.serviceLabel} ${sticker.number}/${sticker.total} ${sticker.note}`)).toEqual([
-      "Budi Take Away 1/2 less sugar",
-      "Budi Take Away 2/2 less sugar",
-    ]);
-    expect(options.size.id).toBe("38x19");
-    await waitFor(() => expect(api.markOrderStickersPrinted).toHaveBeenCalledWith(72));
-
-    // Printed once only, even when the list comes back before it is marked.
-    orders = [{ ...incoming }, earlier, foodOnly];
-    await act(() => queryClient.invalidateQueries({ queryKey: ["orders"] }));
-    expect(printer.printStickers).toHaveBeenCalledTimes(1);
-
-    // The barista prints the earlier one by hand.
-    fireEvent.click(screen.getByRole("button", { name: "Cetak stiker 2612-0070" }));
-    await waitFor(() => expect(api.markOrderStickersPrinted).toHaveBeenCalledWith(70));
-    expect(printer.printStickers).toHaveBeenCalledTimes(2);
-  });
-
-  it("prints on Android only on a tap (Thermer on receipt paper), never by itself", async () => {
-    receiptPrint.isAndroidDevice.mockReturnValue(true);
-    window.localStorage.setItem("pos.stickerStation.autoSince", at(-60000));
-    window.localStorage.setItem("pos.stickerStation.size", "struk58");
-    api.getOrders.mockResolvedValue({
-      data: { data: [makeOrder(76, "Android", at(-1000), [line(11, "Es Kopi Susu", 1)])] },
-    });
-    renderWithProviders(<StickerStationPage />, { route: "/stiker" });
-
-    const card = await screen.findByRole("article", { name: "Stiker 2612-0076" });
-    const autoSwitch = screen.getByRole("switch", { name: /Cetak otomatis/ });
-    expect(autoSwitch).toBeDisabled();
-    expect(autoSwitch).toHaveAttribute("aria-checked", "false");
-    expect(screen.getByLabelText("Ukuran stiker")).toHaveValue("struk58");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(printer.printStickers).not.toHaveBeenCalled();
-
-    fireEvent.click(within(card).getByRole("button", { name: "Cetak stiker 2612-0076" }));
-    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(1));
-    expect(printer.printStickers.mock.calls[0][1]).toMatchObject({ orderId: 76, size: { id: "struk58", roll: 58 } });
-  });
-
-  it("does not mark an order printed when the browser did not print it", async () => {
-    printer.printStickers.mockResolvedValue(false);
-    api.getOrders.mockResolvedValue({
-      data: { data: [makeOrder(73, "Gagal", at(-1000), [line(11, "Es Kopi Susu", 1)])] },
-    });
-    renderWithProviders(<StickerStationPage />, { route: "/stiker" });
-
-    fireEvent.click(await screen.findByRole("button", { name: "Cetak stiker 2612-0073" }));
-
-    expect(await screen.findByText("Gagal", { selector: "span" })).toBeInTheDocument();
-    expect(api.markOrderStickersPrinted).not.toHaveBeenCalled();
-  });
-
-  it("shows a printed order as printed and keeps the label size on this device", async () => {
-    api.getOrders.mockResolvedValue({
-      data: {
-        data: [
-          makeOrder(74, "Lama", at(-1000), [line(11, "Es Kopi Susu", 1)], { stickersPrintedAt: "2026-12-08 15:20:00" }),
-        ],
-      },
-    });
-    renderWithProviders(<StickerStationPage />, { route: "/stiker" });
-
-    const card = await screen.findByRole("article", { name: "Stiker 2612-0074" });
-    expect(within(card).getByText("Tercetak 15:20")).toBeInTheDocument();
-    expect(within(card).getByRole("button", { name: "Cetak stiker 2612-0074" })).toHaveTextContent("Cetak Ulang");
-
-    fireEvent.change(screen.getByLabelText("Ukuran stiker"), { target: { value: "19x38" } });
-    expect(window.localStorage.getItem("pos.stickerStation.size")).toBe("19x38");
-    fireEvent.click(within(card).getByRole("button", { name: "Cetak stiker 2612-0074" }));
-    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(1));
-    expect(printer.printStickers.mock.calls[0][1].size.id).toBe("19x38");
-  });
-
   it("prints an order's stickers from Order Details, beside the receipt's Print", async () => {
     api.getOrders.mockResolvedValue({
       data: { data: [makeOrder(75, "Detail", at(-1000), [line(11, "Es Kopi Susu", 2), line(21, "Rice Bowl Ayam", 1)])] },
@@ -190,6 +91,56 @@ describe("Stiker pesanan", () => {
     fireEvent.click(stickerButton);
     await waitFor(() => expect(api.markOrderStickersPrinted).toHaveBeenCalledWith(75));
     expect(printer.printStickers.mock.calls[0][0]).toHaveLength(2);
+  });
+
+  it("prints at the label size chosen in Pengaturan → Stiker, kept on this device", async () => {
+    api.getOrders.mockResolvedValue({
+      data: { data: [makeOrder(74, "Ukuran", at(-1000), [line(11, "Es Kopi Susu", 1)])] },
+    });
+    const { unmount } = renderWithProviders(<StickerSizeSettings />, { route: "/dashboard" });
+
+    const select = screen.getByLabelText("Ukuran stiker");
+    expect(select).toHaveValue("38x19");
+    fireEvent.change(select, { target: { value: "19x38" } });
+    expect(window.localStorage.getItem("pos.stickerStation.size")).toBe("19x38");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tes Cetak" }));
+    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(1));
+    expect(printer.printStickers.mock.calls[0][1].size.id).toBe("19x38");
+    // A test print marks no order.
+    expect(api.markOrderStickersPrinted).not.toHaveBeenCalled();
+    unmount();
+
+    renderWithProviders(<OrdersPage />, { route: "/orders" });
+    fireEvent.click(await screen.findByRole("button", { name: "Order actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lihat Detail" }));
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Stiker (1)" }));
+    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(2));
+    expect(printer.printStickers.mock.calls[1][1].size.id).toBe("19x38");
+  });
+
+  it("gives Thermer a saved order's id for a test print on Android receipt paper", async () => {
+    receiptPrint.isAndroidDevice.mockReturnValue(true);
+    window.localStorage.setItem("pos.stickerStation.size", "struk58");
+    api.getOrders.mockResolvedValue({
+      data: { data: [makeOrder(76, "Android", at(-1000), [line(11, "Es Kopi Susu", 1)])] },
+    });
+    renderWithProviders(<StickerSizeSettings />, { route: "/dashboard" });
+
+    expect(screen.getByLabelText("Ukuran stiker")).toHaveValue("struk58");
+    fireEvent.click(screen.getByRole("button", { name: "Tes Cetak" }));
+    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(1));
+    expect(printer.printStickers.mock.calls[0][1]).toMatchObject({ orderId: 76, size: { id: "struk58", roll: 58 } });
+  });
+
+  it("has no Stiker pesanan page in the header", () => {
+    renderWithProviders(<Header />, {
+      route: "/menu",
+      preloadedState: { user: { isAuth: true, name: "Admin", role: "Admin" } },
+    });
+
+    expect(screen.getByTitle("Buka dashboard")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stiker pesanan" })).not.toBeInTheDocument();
   });
 
   it("asks Dine In or Take Away on an Offline order and sends it", async () => {

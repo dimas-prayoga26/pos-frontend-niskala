@@ -5,7 +5,6 @@ import { DashboardPage } from "../../features/dashboard";
 import { HomePage } from "../../features/home";
 import { OrdersPage } from "../../features/orders";
 import { MenuPage } from "../../features/pos";
-import { StickerStationPage } from "../../features/stickers";
 import FullScreenLoader from "../../shared/ui/FullScreenLoader";
 import Header from "../layouts/Header";
 
@@ -39,8 +38,6 @@ const AppRoutes = () => {
         <Route path="/orders" element={protect(<OrdersPage />)} />
         <Route path="/menu" element={protect(<MenuPage />)} />
         <Route path="/dashboard" element={protect(<DashboardPage />)} />
-        {/* Stiker cup: left open on the device at the barista's label printer. */}
-        <Route path="/stiker" element={protect(<StickerStationPage />)} />
         <Route path="*" element={<div>Not Found</div>} />
       </Routes>
     </>

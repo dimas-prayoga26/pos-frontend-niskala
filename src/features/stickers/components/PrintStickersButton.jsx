@@ -5,7 +5,7 @@ import { useOrderStickerPrinter } from "../hooks/useOrderStickerPrinter";
 import { readStickerSize } from "../utils/stationSettings";
 
 // Cetak Stiker in Order Details: the order's cup stickers on this device's
-// printer, at the label size chosen on the Stiker page. Beside Print, which
+// printer, at the label size chosen in Pengaturan → Stiker. Beside Print, which
 // stays the receipt's.
 export default function PrintStickersButton({ order }) {
   const [isPrinting, setIsPrinting] = useState(false);
