@@ -179,6 +179,9 @@ describe("orders page", () => {
     expect(struck("QRIS Kecil")).toBeNull();
     expect(card("QRIS Kecil")).toHaveTextContent(/Total\s*Rp\s50\.000$/);
     expect(struck("Tunai")).toBeNull();
+    // Total Penjualan adds up what the cards keep: 148.950 + 50.000 + 85.000 + 40.000.
+    const revenueCard = screen.getByText(/^Total Penjualan/).closest("div").parentElement;
+    expect(revenueCard).toHaveTextContent(/Rp\s323\.950$/);
   });
 
   it("shows the empty state when nothing matches", async () => {

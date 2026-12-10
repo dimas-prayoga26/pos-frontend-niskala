@@ -9,12 +9,11 @@ import OrderCard from "../components/OrderCard";
 import OrderDateRangeFilter from "../components/OrderDateRangeFilter";
 import OrdersSummary from "../components/OrdersSummary";
 import useOrderActions from "../hooks/useOrderActions";
-import { getOrdersItemCount } from "../utils/orderMetrics";
+import { getOrdersItemCount, getOrdersNetRevenueTotal } from "../utils/orderMetrics";
 import {
   filterOrdersByDateRange,
   getSummaryDateRangeLabel,
   groupOrdersByDay,
-  sumReceivedAmount,
 } from "../utils/orderFilters";
 
 const OrdersPage = () => {
@@ -47,7 +46,8 @@ const OrdersPage = () => {
     [orders, dateRange]
   );
   const filteredRevenue = useMemo(
-    () => sumReceivedAmount(filteredOrders),
+    // Money kept: after the platform's cut and the QRIS fee (like Home).
+    () => getOrdersNetRevenueTotal(filteredOrders),
     [filteredOrders]
   );
   const filteredItemCount = useMemo(() => getOrdersItemCount(filteredOrders), [filteredOrders]);
