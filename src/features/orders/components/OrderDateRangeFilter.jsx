@@ -13,8 +13,16 @@ const dateKeyToPickerDate = (dateKey, todayKey) =>
   new Date(`${dateKey || todayKey}T00:00:00+07:00`);
 
 // Also the Custom Date of the Belanja period filter, which passes its own
-// label ("" for none) and input id.
-const OrderDateRangeFilter = ({ dateRange, onChange, label = "Filter by date", inputId = "order-date-range-filter" }) => {
+// label ("" for none) and input id. resetToToday (Orders): Reset goes back to
+// today, shown only while another range is picked; otherwise it clears the
+// range (every date).
+const OrderDateRangeFilter = ({
+  dateRange,
+  onChange,
+  label = "Filter by date",
+  inputId = "order-date-range-filter",
+  resetToToday = false,
+}) => {
   const todayKey = getJakartaDateKey();
   const [draftDateRange, setDraftDateRange] = useState({
     startDate: dateKeyToPickerDate(todayKey, todayKey),
@@ -23,7 +31,9 @@ const OrderDateRangeFilter = ({ dateRange, onChange, label = "Filter by date", i
   });
   const [isDateRangePickerOpen, setIsDateRangePickerOpen] = useState(false);
   const dateRangePickerRef = useRef(null);
-  const hasActiveDateRange = dateRange.startDate || dateRange.endDate;
+  const canReset = resetToToday
+    ? dateRange.startDate !== todayKey || dateRange.endDate !== todayKey
+    : Boolean(dateRange.startDate || dateRange.endDate);
   const draftDateRangeLabel = `${formatJakartaReceiptDate(
     draftDateRange.startDate
   )} - ${formatJakartaReceiptDate(draftDateRange.endDate)}`;
@@ -74,13 +84,6 @@ const OrderDateRangeFilter = ({ dateRange, onChange, label = "Filter by date", i
     });
     setIsDateRangePickerOpen(false);
   };
-  const handleClearDateRange = () => {
-    onChange({
-      startDate: "",
-      endDate: "",
-    });
-    setIsDateRangePickerOpen(false);
-  };
   const handleSelectToday = () => {
     onChange({
       startDate: todayKey,
@@ -90,6 +93,17 @@ const OrderDateRangeFilter = ({ dateRange, onChange, label = "Filter by date", i
       startDate: dateKeyToPickerDate(todayKey, todayKey),
       endDate: dateKeyToPickerDate(todayKey, todayKey),
       key: "selection",
+    });
+    setIsDateRangePickerOpen(false);
+  };
+  const handleReset = () => {
+    if (resetToToday) {
+      handleSelectToday();
+      return;
+    }
+    onChange({
+      startDate: "",
+      endDate: "",
     });
     setIsDateRangePickerOpen(false);
   };
@@ -159,10 +173,10 @@ const OrderDateRangeFilter = ({ dateRange, onChange, label = "Filter by date", i
           </div>
         )}
       </div>
-      {hasActiveDateRange && (
+      {canReset && (
         <button
           type="button"
-          onClick={handleClearDateRange}
+          onClick={handleReset}
           className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#a79981]/50 px-4 py-2 text-sm font-semibold text-[#a79981] transition hover:bg-[#a79981] hover:text-[#101010]"
         >
           <MdClose size={18} />

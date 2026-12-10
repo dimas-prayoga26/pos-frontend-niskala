@@ -64,15 +64,27 @@ describe("orders page", () => {
     expect(screen.getByText("Siang Ini").parentElement).toHaveTextContent("HPP Pending");
   });
 
-  it("shows every order grouped by day after reset", async () => {
+  it("goes back to today's orders on reset", async () => {
     renderWithProviders(<OrdersPage />, { route: "/orders" });
     await waitFor(() => expect(cardIds()).toHaveLength(3));
+    // Today already: nothing to reset.
+    expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+
+    // Another day of this month, picked on the calendar.
+    const otherDay = Number(today.slice(8)) === 1 ? 2 : 1;
+    fireEvent.click(screen.getByLabelText("Pilih rentang tanggal"));
+    const dayButton = Array.from(document.querySelectorAll(".rdrDay:not(.rdrDayPassive)")).find(
+      (button) => button.textContent === String(otherDay)
+    );
+    fireEvent.mouseDown(dayButton);
+    fireEvent.mouseUp(dayButton);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(cardIds()).toEqual([]));
 
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
 
-    expect(cardIds()).toEqual([3, 4, 2, 1]);
-    expect(screen.getByText("Total Penjualan Semua Tanggal")).toBeInTheDocument();
-    expect(screen.getByText("January 05, 2026")).toBeInTheDocument();
+    await waitFor(() => expect(cardIds()).toEqual([3, 4, 2]));
+    expect(screen.queryByText("Total Penjualan Semua Tanggal")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
   });
 
