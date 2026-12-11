@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import cartReducer, {
   addItems,
+  addMenuPortion,
   decreaseItem,
   getTotalDiscount,
   getTotalPrice,
   pickBundleChoice,
   removeAllItems,
   removeItem,
+  setItemNote,
   setItemQuantity,
+  splitItemPortion,
+  swapIngredient,
   updateItemCustomization,
 } from "../../src/features/pos/cartSlice";
 import { hasMissingBundlePicks } from "../../src/features/pos/utils/bundleChoices";
@@ -58,6 +62,53 @@ describe("cart slice", () => {
     expect(state[0]).toMatchObject({ pricePerQuantity: 25000, price: 25000 });
     state = cartReducer(state, addItems({ ...coffee, basePrice: 24000, originalPrice: 20000 }));
     expect(state[0]).toMatchObject({ quantity: 2, basePrice: 24000, originalPrice: 20000, pricePerQuantity: 29000, price: 58000 });
+  });
+});
+
+describe("Pisah: a portion with a catatan of its own", () => {
+  const rice = { ...coffee, id: "1-21", sourceMenuItemId: 21, name: "Ayam Geprek", basePrice: 22000, pricePerQuantity: 22000 };
+
+  it("splits one portion at a time off a line, right below it, each priced alone", () => {
+    let state = cartReducer([], addMenuPortion({ ...rice, quantity: 4 }));
+    state = cartReducer(state, setItemNote({ id: "1-21", note: "pedas" }));
+    state = reduce(cartReducer, [splitItemPortion("1-21"), splitItemPortion("1-21"), splitItemPortion("1-21")], state);
+    expect(state.map((line) => [line.id, line.quantity, line.note, line.price])).toEqual([
+      ["1-21", 1, "pedas", 22000],
+      ["1-21~p3", 1, "", 22000],
+      ["1-21~p2", 1, "", 22000],
+      ["1-21~p1", 1, "", 22000],
+    ]);
+    expect(getTotalPrice({ cart: state })).toBe(88000);
+    // A single portion is not split.
+    expect(cartReducer(state, splitItemPortion("1-21"))).toEqual(state);
+  });
+
+  it("adds the menu card's portion to the line without a catatan, or a new line", () => {
+    let state = cartReducer([], addMenuPortion(rice));
+    state = cartReducer(state, setItemNote({ id: "1-21", note: "tidak pedas" }));
+    state = cartReducer(state, addMenuPortion(rice));
+    expect(state.map((line) => [line.id, line.quantity, line.note || ""])).toEqual([
+      ["1-21", 1, "tidak pedas"],
+      ["1-21~p1", 1, ""],
+    ]);
+    state = cartReducer(state, addMenuPortion(rice));
+    expect(state[1].quantity).toBe(2);
+  });
+
+  it("keeps a split portion apart when its bahan olahan is swapped", () => {
+    const withChoice = {
+      ...rice,
+      ingredientChoices: [{ semiItemId: 5, name: "Nasi Putih", options: [{ semiItemId: 9, name: "Nasi Daun Jeruk", extraPrice: 3000 }] }],
+    };
+    let state = cartReducer([], addMenuPortion({ ...withChoice, quantity: 2 }));
+    state = cartReducer(state, splitItemPortion("1-21"));
+    state = cartReducer(state, swapIngredient({ id: "1-21~p1", fromSemiItemId: 5, toSemiItemId: 9 }));
+    expect(state.map((line) => [line.id, line.quantity, line.price])).toEqual([
+      ["1-21", 1, 22000],
+      ["1-21~p1~swap-9", 1, 25000],
+    ]);
+    state = cartReducer(state, splitItemPortion("1-21~p1~swap-9"));
+    expect(state).toHaveLength(2);
   });
 });
 

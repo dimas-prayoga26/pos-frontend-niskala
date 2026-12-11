@@ -1,4 +1,4 @@
-import { createSlice } from "@reduxjs/toolkit";
+import { createSlice, current } from "@reduxjs/toolkit";
 import { pickedBundleChoices } from "./utils/bundleChoices";
 
 const initialState = [];
@@ -35,6 +35,25 @@ const syncItemBasePrice = (existingItem, nextItem) => {
   existingItem.pricePerQuantity = nextBasePrice + getExtrasTotal(existingItem);
 };
 
+// A line's menu, "<categoryId>-<menuItemId>": its id before any "~" part.
+const menuIdOfLine = (line) => String(line.id).split("~")[0];
+// Portions split off a line to take a catatan of their own (Pisah):
+// "<menu>~p<n>", before a swap's "~swap-<ids>".
+const SPLIT_PART = /~p(\d+)/;
+const isSplitOrMenuLine = (line, menuId) => line.id === menuId || String(line.id).startsWith(`${menuId}~p`);
+const nextSplitLineId = (state, lineId) => {
+  const menuId = String(lineId).split("~")[0];
+  const used = state
+    .filter((line) => menuIdOfLine(line) === menuId)
+    .map((line) => Number(SPLIT_PART.exec(String(line.id))?.[1]) || 0);
+  const [base, swaps] = String(lineId).split("~swap-");
+  const splitId = `${base.replace(SPLIT_PART, "")}~p${Math.max(0, ...used) + 1}`;
+  return swaps ? `${splitId}~swap-${swaps}` : splitId;
+};
+// A portion as the menu card adds it: no catatan, swap or add-on.
+const isPlainLine = (line) =>
+  !String(line.note || "").trim() && !(line.ingredientSwaps || []).length && !(line.addOns || []).length;
+
 const cartSlice = createSlice({
   name: "cart",
   initialState,
@@ -56,6 +75,38 @@ const cartSlice = createSlice({
         quantity,
         price: getItemPrice({ ...item, quantity }),
       });
+    },
+
+    // The menu card's +: a plain portion, on the menu's line without a
+    // catatan, or on a new line when each has its own.
+    addMenuPortion: (state, action) => {
+      const item = action.payload;
+      const quantity = item.quantity || 1;
+      const plainLine = state.find((line) => isSplitOrMenuLine(line, item.id) && isPlainLine(line));
+
+      if (plainLine) {
+        syncItemBasePrice(plainLine, item);
+        plainLine.quantity += quantity;
+        plainLine.price = getItemPrice(plainLine);
+        return;
+      }
+
+      const id = state.some((line) => line.id === item.id) ? nextSplitLineId(state, item.id) : item.id;
+      state.push({ ...item, id, quantity, price: getItemPrice({ ...item, quantity }) });
+    },
+
+    // Pisah: one portion of a line becomes a line of its own, right below,
+    // for a catatan of its own (4 Ayam Geprek, each spiced its own way).
+    splitItemPortion: (state, action) => {
+      const index = state.findIndex((line) => line.id === action.payload);
+      const line = state[index];
+      if (!line || line.quantity < 2 || line.loyaltyReward || line.bundleSlots?.length) return;
+
+      line.quantity -= 1;
+      line.price = getItemPrice(line);
+      const portion = { ...JSON.parse(JSON.stringify(current(line))), id: nextSplitLineId(state, line.id), quantity: 1, note: "" };
+      portion.price = getItemPrice(portion);
+      state.splice(index + 1, 0, portion);
     },
 
     decreaseItem: (state, action) => {
@@ -208,6 +259,8 @@ export const getTotalDiscount = (state) =>
   );
 export const {
   addItems,
+  addMenuPortion,
+  splitItemPortion,
   decreaseItem,
   removeItem,
   setItemQuantity,
