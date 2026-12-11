@@ -1,59 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
-import { costDisplay, currency } from "../../utils/format";
+import ActionMenu from "../../../../shared/ui/ActionMenu";
+import { costDisplay, currency, quantityDisplay } from "../../utils/format";
 import {
   RECIPE_USE_FILTERS,
   STOCK_PAGE_SIZE,
   STOCK_STATUS_CLASS_NAMES,
   filterByRecipeUse,
   filterStockItems,
+  getMerkNamesByStockItem,
   isRecipeIngredient,
 } from "../../utils/stockItems";
 
 const pagerButtonClass =
   "rounded-lg bg-[#262626] px-3 py-2 font-semibold text-[#f5f5f5] disabled:cursor-not-allowed disabled:opacity-40";
 
-// Ya/Tidak; a switch for admins.
-const RecipeUseCell = ({ item, onToggle, isPending }) => {
-  const isOn = isRecipeIngredient(item);
-  const label = isOn ? "Ya" : "Tidak";
-
-  if (!onToggle) {
-    return <span className={`font-semibold ${isOn ? "text-green-400" : "text-[#ababab]"}`}>{label}</span>;
-  }
-
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={isOn}
-      aria-label={`Bahan Resep ${item.name}`}
-      disabled={isPending}
-      onClick={() => onToggle(item, !isOn)}
-      className={`inline-flex min-w-[72px] items-center justify-center rounded-lg px-2 py-1 text-sm font-semibold transition disabled:cursor-wait disabled:opacity-60 ${
-        isOn ? "bg-[#2e4a40] text-green-400 hover:bg-[#365a4d]" : "bg-[#333] text-[#ababab] hover:bg-[#3d3d3d]"
-      }`}
-    >
-      {label}
-    </button>
-  );
-};
-
 // "Bahan Baku" tab: searchable, paged stock list. The page resets whenever
-// the tab is reopened or the search changes. "Ubah" only shows when
-// onEditCogs is given. Admins switch "Bahan Resep" (offered in the recipe
-// editors) per bahan. Staff adjust a bahan with Penyesuaian Stok (Buang or
-// Stock Opname; not those with Bebas Stok); Riwayat Kerugian opens the
-// write-offs and Riwayat Opname the counts. Tambah Bahan (onAdd, admins) adds
-// a bahan without stock; Edit (onEdit, admins) changes its details.
+// the tab is reopened or the search changes. Merk: the merk each bahan was
+// bought in (merks from GET /api/shopping/merks). A row's actions sit behind
+// its "⋮": staff adjust a bahan with Penyesuaian Stok (Buang or Stock Opname;
+// not those with Bebas Stok); admins Edit it (Bahan Resep is set there) or
+// Hapus it; "Ubah" only shows when onEditCogs is given. Riwayat Kerugian opens
+// the write-offs and Riwayat Opname the counts. Tambah Bahan (onAdd, admins)
+// adds a bahan without stock.
 const StockItemsPanel = ({
   stockItems,
+  merks,
   searchQuery,
   onSearchChange,
   isAdmin,
   onEditCogs,
   onDelete,
-  onToggleRecipeUse,
-  recipeUsePendingId,
   onWaste,
   onShowWastes,
   onShowOpnames,
@@ -62,9 +38,13 @@ const StockItemsPanel = ({
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const [recipeUse, setRecipeUse] = useState("all");
+  const itemsWithMerk = useMemo(() => {
+    const merkNames = getMerkNamesByStockItem(merks);
+    return stockItems.map((item) => ({ ...item, merk: merkNames.get(String(item.id || item._id)) || "" }));
+  }, [stockItems, merks]);
   const filteredItems = useMemo(
-    () => filterByRecipeUse(filterStockItems(stockItems, searchQuery), recipeUse),
-    [stockItems, searchQuery, recipeUse]
+    () => filterByRecipeUse(filterStockItems(itemsWithMerk, searchQuery), recipeUse),
+    [itemsWithMerk, searchQuery, recipeUse]
   );
   const totalPages = Math.max(Math.ceil(filteredItems.length / STOCK_PAGE_SIZE), 1);
   const paginatedItems = useMemo(() => {
@@ -143,14 +123,14 @@ const StockItemsPanel = ({
           <thead className="bg-[#333] text-[#ababab]">
             <tr>
               <th className="p-3">Bahan</th>
+              <th className="p-3">Merk</th>
               <th className="p-3">Kategori</th>
-              <th className="p-3 text-center">Satuan</th>
               <th className="p-3 text-center">Stok</th>
+              <th className="p-3 text-center">Satuan</th>
               <th className="p-3 text-right">Nilai Asset</th>
               <th className="p-3 text-right">COGS Sekarang</th>
               <th className="p-3 text-center">Minimum</th>
               <th className="p-3 text-center">Status</th>
-              <th className="p-3 text-center">Bahan Resep</th>
               <th className="p-3 text-center">Aksi</th>
             </tr>
           </thead>
@@ -163,13 +143,14 @@ const StockItemsPanel = ({
                     <p className="mt-1 text-xs font-medium text-[#ababab]">{item.supplier}</p>
                   )}
                 </td>
+                <td className="p-4">{item.merk || <span className="text-[#ababab]">-</span>}</td>
                 <td className="p-4">{item.category || "-"}</td>
-                <td className="p-4 text-center">{item.unit || "-"}</td>
                 <td className="p-4">
                   <span className="block text-center font-semibold">
-                    {item.isUnlimited ? "Bebas Stok" : item.stock}
+                    {item.isUnlimited ? "Bebas Stok" : quantityDisplay(item.stock)}
                   </span>
                 </td>
+                <td className="p-4 text-center">{item.unit || "-"}</td>
                 <td className="p-4 text-right">
                   <span className="whitespace-nowrap font-semibold">
                     {item.isUnlimited ? "-" : currency(item.stockValue)}
@@ -187,7 +168,7 @@ const StockItemsPanel = ({
                     </span>
                   )}
                 </td>
-                <td className="p-4 text-center">{item.isUnlimited ? "-" : item.minimumStock}</td>
+                <td className="p-4 text-center">{item.isUnlimited ? "-" : quantityDisplay(item.minimumStock)}</td>
                 <td className="p-4 text-center">
                   <span
                     className={`inline-flex min-w-[110px] items-center justify-center rounded-lg px-2 py-1 text-sm font-semibold ${
@@ -198,55 +179,15 @@ const StockItemsPanel = ({
                   </span>
                 </td>
                 <td className="p-4 text-center">
-                  <RecipeUseCell
-                    item={item}
-                    onToggle={isAdmin ? onToggleRecipeUse : undefined}
-                    isPending={String(recipeUsePendingId) === String(item.id || item._id)}
+                  <ActionMenu
+                    label={`Aksi ${item.name}`}
+                    items={[
+                      !item.isUnlimited && { label: "Penyesuaian Stok", onClick: () => onWaste(item) },
+                      isAdmin && onEdit && { label: "Edit", onClick: () => onEdit(item) },
+                      isAdmin && onEditCogs && { label: "Ubah", onClick: () => onEditCogs(item) },
+                      isAdmin && { label: "Hapus", onClick: () => onDelete(item), danger: true },
+                    ].filter(Boolean)}
                   />
-                </td>
-                <td className="p-4">
-                  {/* Penyesuaian Stok on top, the admin's Edit / Hapus under it. */}
-                  <div className="flex flex-col items-center gap-2 text-sm font-semibold">
-                    {!item.isUnlimited && (
-                      <button
-                        type="button"
-                        onClick={() => onWaste(item)}
-                        title="Buang atau stock opname"
-                        className="whitespace-nowrap rounded-md border border-red-400/60 px-3 py-1 text-red-400 hover:bg-red-400/10"
-                      >
-                        Penyesuaian Stok
-                      </button>
-                    )}
-                    {isAdmin && (
-                      <div className="flex items-center justify-center gap-4">
-                        {onEdit && (
-                          <button
-                            type="button"
-                            onClick={() => onEdit(item)}
-                            className="text-[#d6c7ae] hover:text-[#f5f5f5]"
-                          >
-                            Edit
-                          </button>
-                        )}
-                        {onEditCogs && (
-                          <button
-                            type="button"
-                            onClick={() => onEditCogs(item)}
-                            className="text-[#d6c7ae] hover:text-[#f5f5f5]"
-                          >
-                            Ubah
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onDelete(item)}
-                          className="text-red-400 hover:text-red-300"
-                        >
-                          Hapus
-                        </button>
-                      </div>
-                    )}
-                  </div>
                 </td>
               </tr>
             ))}
