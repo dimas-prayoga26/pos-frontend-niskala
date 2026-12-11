@@ -13,6 +13,11 @@ export const STOCK_STATUS_CLASS_NAMES = {
 // bahan olahan). Older payloads without the flag count as bahan resep.
 export const isRecipeIngredient = (item) => item?.isRecipeIngredient !== false;
 
+// Nilai Asset of every bahan baku, Bahan Resep and Bukan Resep alike (a
+// Bebas Stok bahan shows no asset value, so it adds none).
+export const getStockValueTotal = (items = []) =>
+  items.reduce((total, item) => (item.isUnlimited ? total : total + Number(item.stockValue || 0)), 0);
+
 export const RECIPE_USE_FILTERS = [
   { key: "all", label: "Semua" },
   { key: "recipe", label: "Bahan Resep" },
@@ -23,6 +28,19 @@ export const filterByRecipeUse = (stockItems, filterKey) => {
   if (filterKey === "recipe") return stockItems.filter(isRecipeIngredient);
   if (filterKey === "other") return stockItems.filter((item) => !isRecipeIngredient(item));
   return stockItems;
+};
+
+// Merk per bahan baku: the merk its posted belanja were bought in (GET
+// /api/shopping/merks lists each merk with its rawItemIds), by name.
+export const getMerkNamesByStockItem = (merks = []) => {
+  const names = new Map();
+  merks.forEach((merk) =>
+    (merk.rawItemIds || []).forEach((id) => {
+      const key = String(id);
+      names.set(key, [...(names.get(key) || []), merk.name]);
+    })
+  );
+  return new Map([...names].map(([id, list]) => [id, list.join(", ")]));
 };
 
 const roundCurrency = (value) => Math.round((Number(value) || 0) * 100) / 100;
@@ -37,6 +55,7 @@ export const filterStockItems = (stockItems, searchQuery) => {
   return stockItems.filter((item) =>
     [
       item.name,
+      item.merk,
       item.category,
       item.unit,
       item.stock,

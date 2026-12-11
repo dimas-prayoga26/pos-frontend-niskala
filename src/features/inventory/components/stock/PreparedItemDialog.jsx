@@ -79,7 +79,7 @@ const PreparedItemDialog = ({
     const key = term.toLowerCase();
     const existing = key && rawItems.find((rawItem) => String(rawItem.name).trim().toLowerCase() === key);
     if (existing && !isRecipeIngredient(existing)) {
-      return { message: `${existing.name} bukan Bahan Resep. Aktifkan di tab Bahan Baku.` };
+      return { message: `${existing.name} bukan Bahan Resep. Ubah di tab Bahan Baku → Edit.` };
     }
     if (existing) return { message: `${existing.name} sudah dipilih.` };
     return {
@@ -138,7 +138,7 @@ const PreparedItemDialog = ({
 
           {recipeOptions.length === 0 && (
             <p className="mb-2 rounded-md bg-[#4a452e] px-3 py-2 text-xs text-yellow-200">
-              Belum ada bahan baku yang ditandai Bahan Resep. Aktifkan di tab Bahan Baku.
+              Belum ada bahan baku yang ditandai Bahan Resep. Ubah di tab Bahan Baku → Edit.
             </p>
           )}
 

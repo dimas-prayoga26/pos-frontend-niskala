@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
-import { addStockItem, deleteStockItem, updateStockCogs, updateStockItem, updateStockRecipeUse } from "../api";
+import { addStockItem, deleteStockItem, updateStockCogs, updateStockItem } from "../api";
 
 // Admin actions on stock items. Callers pass onSuccess to close their dialog.
 const useStockItemActions = ({ onCreated, onUpdated, onDeleted, onCogsSaved }) => {
@@ -63,20 +63,6 @@ const useStockItemActions = ({ onCreated, onUpdated, onDeleted, onCogsSaved }) =
     },
   });
 
-  // Bahan Resep on/off. The backend refuses "Tidak" while a recipe uses the bahan.
-  const recipeUseMutation = useMutation({
-    mutationFn: updateStockRecipeUse,
-    onSuccess: (response) => {
-      refreshStockItems();
-      enqueueSnackbar(response?.data?.message || "Bahan Resep berhasil diubah.", { variant: "success" });
-    },
-    onError: (error) => {
-      enqueueSnackbar(error?.response?.data?.message || "Gagal mengubah Bahan Resep.", {
-        variant: "error",
-      });
-    },
-  });
-
   return {
     createItem: (payload) => createMutation.mutate(payload),
     isCreating: createMutation.isPending,
@@ -87,9 +73,6 @@ const useStockItemActions = ({ onCreated, onUpdated, onDeleted, onCogsSaved }) =
     saveCogs: (item, { averageCost, supplier }) =>
       cogsMutation.mutate({ stockItemId: item.id || item._id, averageCost, supplier }),
     isSavingCogs: cogsMutation.isPending,
-    setRecipeUse: (item, isRecipeIngredient) =>
-      recipeUseMutation.mutate({ stockItemId: item.id || item._id, isRecipeIngredient }),
-    recipeUsePendingId: recipeUseMutation.isPending ? recipeUseMutation.variables?.stockItemId : null,
   };
 };
 

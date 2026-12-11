@@ -264,7 +264,7 @@ describe("menu recipe editor", () => {
 
     // Not a Bahan Resep: it exists, so no Buat.
     searchIn(picker(), "Aqua Galon");
-    expect(await screen.findByText("Aqua Galon bukan Bahan Resep. Aktifkan di Stok Bahan → Bahan Baku.")).toBeInTheDocument();
+    expect(await screen.findByText("Aqua Galon bukan Bahan Resep. Ubah di Stok Bahan → Bahan Baku → Edit.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Buat Bahan Baku" })).not.toBeInTheDocument();
 
     searchIn(picker(), "Kemiri");
