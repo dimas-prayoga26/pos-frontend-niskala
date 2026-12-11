@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
 import { useSelector } from "react-redux";
-import { getSemiItems, getStockItems } from "../api";
+import { getMerks, getSemiItems, getStockItems } from "../api";
 import usePreparedItemActions from "../hooks/usePreparedItemActions";
 import useStockItemActions from "../hooks/useStockItemActions";
 import useOpnameActions from "../hooks/useOpnameActions";
@@ -16,6 +16,7 @@ import PreparedProductionDialog from "./stock/PreparedProductionDialog";
 import StockCogsDialog from "./stock/StockCogsDialog";
 import StockItemDialog from "./stock/StockItemDialog";
 import StockItemsPanel from "./stock/StockItemsPanel";
+import StockSummaryCards from "./stock/StockSummaryCards";
 import WasteDialog from "./stock/WasteDialog";
 import WastesPanel from "./stock/WastesPanel";
 
@@ -122,6 +123,8 @@ const StockManagement = ({ onRestock, createItem }) => {
     queryFn: getStockItems,
     placeholderData: keepPreviousData,
   });
+  // Merk column of Bahan Baku; without it the column shows "-".
+  const { data: merksRes } = useQuery({ queryKey: ["shopping-merks"], queryFn: getMerks });
   const { data: semiItemsRes, isError: isSemiError } = useQuery({
     queryKey: ["semi-items"],
     queryFn: getSemiItems,
@@ -218,16 +221,16 @@ const StockManagement = ({ onRestock, createItem }) => {
           onBack={() => setHistoryView(null)}
         />
       )}
+      {activeStockTab === "stock" && !historyView && <StockSummaryCards stockItems={stockItems} />}
       {activeStockTab === "stock" && !historyView && (
         <StockItemsPanel
           stockItems={stockItems}
+          merks={merksRes?.data?.data}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           isAdmin={isAdmin}
           onEditCogs={SHOW_COGS_EDIT ? setEditingCogsItem : undefined}
           onDelete={setPendingDeleteItem}
-          onToggleRecipeUse={stockActions.setRecipeUse}
-          recipeUsePendingId={stockActions.recipeUsePendingId}
           onWaste={(item) => setWasting({ kind: "raw", item })}
           onShowWastes={() => setHistoryView("wastes")}
           onShowOpnames={() => setHistoryView("opnames")}

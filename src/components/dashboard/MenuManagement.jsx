@@ -968,7 +968,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
           kindOfKey(stockItem.key) === kind && String(stockItem.name).trim().toLowerCase() === key
       );
     if (existing && existing.isRecipeIngredient === false) {
-      return { message: `${existing.name} bukan Bahan Resep. Aktifkan di Stok Bahan → Bahan Baku.` };
+      return { message: `${existing.name} bukan Bahan Resep. Ubah di Stok Bahan → Bahan Baku → Edit.` };
     }
     const label = kind === "semi" ? "Bahan Olahan" : "Bahan Baku";
     return {
