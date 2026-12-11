@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../src/https/index";
 import * as receiptPrint from "../../src/utils/printReceipt";
+import * as direct from "../../src/features/stickers/utils/directPrint";
 import { buildStickerPrintHtml, getStickerSize } from "../../src/features/stickers/utils/stickerPrintHtml";
 import { buildThermerStickerEntries } from "../../src/features/stickers/utils/thermerStickers";
 import { printStickers } from "../../src/features/stickers/utils/printStickers";
@@ -14,6 +15,15 @@ vi.mock("../../src/utils/printReceipt", async (importOriginal) => ({
   isAndroidDevice: vi.fn(),
   openBluetoothPrintApp: vi.fn(() => () => {}),
 }));
+// No label printer bridge in tests unless one says so.
+vi.mock("../../src/features/stickers/utils/directPrint", async (importOriginal) => ({
+  ...(await importOriginal()),
+  getLabelPrinters: vi.fn(async () => null),
+  printStickersDirect: vi.fn(async () => true),
+}));
+
+// printStickers asks for the label printer first: let its frame be added.
+const waitForFrames = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const sticker = (number, extra = {}) => ({
   key: `s${number}`,
@@ -147,13 +157,64 @@ describe("Stiker on receipt paper (tes)", () => {
     await expect(printStickers([sticker(1)], { size: getStickerSize("struk58") })).rejects.toThrow(/Belum ada order/);
   });
 
-  it("keeps label sizes, and laptops, off Thermer", () => {
+  it("keeps label sizes, and laptops, off Thermer", async () => {
     receiptPrint.isAndroidDevice.mockReturnValue(true);
     printStickers([sticker(1)], { size: getStickerSize("38x19"), orderId: 4 });
     receiptPrint.isAndroidDevice.mockReturnValue(false);
     printStickers([sticker(1)], { size: getStickerSize("struk58"), orderId: 4 });
 
+    await waitForFrames();
     expect(api.createThermalPrintUrl).not.toHaveBeenCalled();
     document.querySelectorAll("iframe").forEach((frame) => frame.remove());
+  });
+
+  describe("straight to the label printer", () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+      receiptPrint.isAndroidDevice.mockReturnValue(false);
+      direct.getLabelPrinters.mockReset();
+      direct.getLabelPrinters.mockResolvedValue(null);
+      direct.printStickersDirect.mockReset();
+      direct.printStickersDirect.mockResolvedValue(true);
+    });
+
+    it("sends label sizes to the bridge's label printer, without a print dialog", async () => {
+      direct.getLabelPrinters.mockResolvedValue(["POS-58", "EP807 Label"]);
+      const size = { ...getStickerSize("label-40x30"), offsetX: -4.5 };
+
+      await expect(printStickers([sticker(1)], { size })).resolves.toBe(true);
+
+      expect(direct.printStickersDirect).toHaveBeenCalledWith([sticker(1)], { size, printer: "EP807 Label" });
+      expect(document.querySelector("iframe")).toBeNull();
+    });
+
+    it("uses the printer picked in Pengaturan, or the dialog when that is picked", async () => {
+      window.localStorage.setItem("pos.stickerStation.printer", "Label Bar");
+      await printStickers([sticker(1)], { size: getStickerSize("label-40x30") });
+      expect(direct.printStickersDirect.mock.calls[0][1].printer).toBe("Label Bar");
+      expect(direct.getLabelPrinters).not.toHaveBeenCalled();
+
+      window.localStorage.setItem("pos.stickerStation.printer", "dialog");
+      direct.getLabelPrinters.mockResolvedValue(["EP807 Label"]);
+      printStickers([sticker(1)], { size: getStickerSize("label-40x30") });
+      await waitForFrames();
+      expect(direct.printStickersDirect).toHaveBeenCalledTimes(1);
+      expect(document.querySelector("iframe")).not.toBeNull();
+      document.querySelectorAll("iframe").forEach((frame) => frame.remove());
+    });
+
+    it("falls back to the print dialog where no bridge runs, and never sends receipt paper to it", async () => {
+      printStickers([sticker(1)], { size: getStickerSize("label-40x30") });
+      await waitForFrames();
+      expect(direct.printStickersDirect).not.toHaveBeenCalled();
+      expect(document.querySelector("iframe")).not.toBeNull();
+      document.querySelectorAll("iframe").forEach((frame) => frame.remove());
+
+      window.localStorage.setItem("pos.stickerStation.printer", "EP807 Label");
+      printStickers([sticker(1)], { size: getStickerSize("struk58") });
+      await waitForFrames();
+      expect(direct.printStickersDirect).not.toHaveBeenCalled();
+      document.querySelectorAll("iframe").forEach((frame) => frame.remove());
+    });
   });
 });

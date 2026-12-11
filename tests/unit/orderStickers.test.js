@@ -115,6 +115,7 @@ describe("Stiker print document", () => {
   it("puts one label of the chosen size on each page", () => {
     const html = buildStickerPrintHtml(stickers);
     expect(html).toContain("@page { size: 38mm 19mm; margin: 0; }");
+    expect(html).toContain("@media print { .sticker { width: 100%; height: 18.5mm; } }");
     expect(html.match(/<section class="sticker">/g)).toHaveLength(2);
     expect(html).toContain("2 cup");
     expect(html).toContain("1/2");
@@ -122,8 +123,54 @@ describe("Stiker print document", () => {
     expect(html).not.toContain("@media screen");
 
     expect(buildStickerPrintHtml(stickers, { size: getStickerSize("19x38") })).toContain("size: 19mm 38mm");
+    expect(buildStickerPrintHtml(stickers, { size: getStickerSize("19x38") })).toContain("height: 37.5mm;");
     expect(getStickerSize("nope").id).toBe("38x19");
     expect(buildStickerPrintHtml(stickers, { preview: true })).toContain("@media screen");
+  });
+
+  it("prints on a label roll of any size typed in, its letters grown with it", () => {
+    const size = getStickerSize("label-40x30");
+    expect(size).toMatchObject({ width: 40, height: 30, custom: true, label: "40 × 30 mm" });
+    const html = buildStickerPrintHtml(stickers, { size });
+    expect(html).toContain("@page { size: 40mm 30mm; margin: 0; }");
+    expect(html).toContain("height: 29.5mm;");
+    expect(html).toContain(".sticker { padding: 1.5mm 2mm; }");
+    expect(html).toContain(".head { font-size: 7.4pt;");
+
+    // 38 × 19 keeps its letters; twice the label, twice the letters at most.
+    expect(buildStickerPrintHtml(stickers)).toContain(".head { font-size: 7pt;");
+    expect(buildStickerPrintHtml(stickers, { size: getStickerSize("label-100x60") })).toContain(".head { font-size: 14pt;");
+
+    expect(getStickerSize("label-5x5").id).toBe("38x19");
+    expect(getStickerSize("label-40x").id).toBe("38x19");
+  });
+
+  it("keeps the page the label's own size, a hair-shorter sticker on it, so no label is fed blank", () => {
+    // The page lands 1:1 on the driver's 40x30 through the system dialog.
+    const html = buildStickerPrintHtml(stickers, { size: getStickerSize("label-40x30") });
+    expect(html).toContain("@page { size: 40mm 30mm; margin: 0; }");
+    expect(html).toContain("@media print { .sticker { width: 100%; height: 29.5mm; } }");
+    // Receipt paper keeps its own roll page and sticker heights.
+    expect(buildStickerPrintHtml(stickers, { size: getStickerSize("struk58") })).not.toContain("@media print");
+  });
+
+  it("moves the content by Geser cetak inside the label, the page staying the label's size", () => {
+    const html = buildStickerPrintHtml(stickers, { size: { ...getStickerSize("label-40x30"), offsetX: 4 } });
+    expect(html).toContain("@page { size: 40mm 30mm; margin: 0; }");
+    // The content moves: one side grows, the other shrinks to the page edge.
+    expect(html).toContain("padding-left: 6mm; padding-right: 0mm;");
+
+    const left = buildStickerPrintHtml(stickers, { size: { ...getStickerSize("38x19"), offsetX: -2.5 } });
+    expect(left).toContain("padding-left: 0mm; padding-right: 3.7mm;");
+
+    // EP807 through the system dialog lands 4.5 mm right: −4.5 brings it back.
+    const back = buildStickerPrintHtml(stickers, { size: { ...getStickerSize("label-40x30"), offsetX: -4.5 } });
+    expect(back).toContain("padding-left: 0mm; padding-right: 6.5mm;");
+
+    // Receipt paper and no offset: nothing moved; never more than 10 mm.
+    expect(buildStickerPrintHtml(stickers, { size: { ...getStickerSize("struk58"), offsetX: 4 } })).not.toContain("padding-left");
+    expect(buildStickerPrintHtml(stickers, { size: getStickerSize("label-40x30") })).not.toContain("padding-left");
+    expect(buildStickerPrintHtml(stickers, { size: { ...getStickerSize("label-40x30"), offsetX: 99 } })).toContain("padding-left: 12mm;");
   });
 
   it("escapes what the cashier typed", () => {

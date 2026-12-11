@@ -1,13 +1,15 @@
-// Prints the stickers from a hidden frame on this page: no popup, and on a
-// station whose Chrome runs with --kiosk-printing straight to its default
-// printer (the label printer) without a dialog. On Android with a receipt
-// paper size (tes) they go to Thermer instead. The receipt keeps its own
-// printing (components/invoice), untouched.
+// Prints the stickers. Label sizes go straight to the label printer when the
+// label printer bridge runs on this computer (directPrint); otherwise from a
+// hidden frame on this page through the print dialog. On Android with a
+// receipt paper size (tes) they go to Thermer instead. The receipt keeps its
+// own printing (components/invoice), untouched.
 import { enqueueSnackbar } from "notistack";
 import { createThermalPrintUrl } from "../../../https";
 import { isAndroidDevice, openBluetoothPrintApp } from "../../../utils/printReceipt";
 import { buildStickerPrintHtml } from "./stickerPrintHtml";
 import { buildThermerStickerEntries } from "./thermerStickers";
+import { findLabelPrinter, getLabelPrinters, printStickersDirect } from "./directPrint";
+import { STICKER_PRINT_DIALOG, readStickerPrinter } from "./stationSettings";
 
 const FRAME_REMOVE_DELAY_MS = 1000;
 // When afterprint never comes (some browsers), the job is taken as sent.
@@ -80,10 +82,23 @@ const printWithThermer = async (stickers, { size, orderId }) => {
 // receipt paper sizes.
 export const printsWithThermer = (size) => Boolean(size?.roll) && isAndroidDevice();
 
-// true once the print job was handed to the browser or Thermer; throws with a
-// message when Thermer's link could not be made.
-export const printStickers = (stickers, { size, orderId } = {}) => {
-  if (!stickers.length) return Promise.resolve(false);
+// The label printer to send stickers straight to, "" for the print dialog.
+export const resolveStickerPrinter = async () => {
+  const chosen = readStickerPrinter();
+  if (chosen === STICKER_PRINT_DIALOG) return "";
+  if (chosen) return chosen;
+  return findLabelPrinter((await getLabelPrinters()) || []);
+};
+
+// true once the print job was handed to the label printer, the browser or
+// Thermer; throws with a message when it could not be.
+export const printStickers = async (stickers, { size, orderId } = {}) => {
+  if (!stickers.length) return false;
+  // Thermer opens only right after the tap: before anything is awaited.
   if (printsWithThermer(size)) return printWithThermer(stickers, { size, orderId });
+  if (!size?.roll) {
+    const printer = await resolveStickerPrinter();
+    if (printer) return printStickersDirect(stickers, { size, printer });
+  }
   return printHtmlInFrame(buildStickerPrintHtml(stickers, { size }));
 };
