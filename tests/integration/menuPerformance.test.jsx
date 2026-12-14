@@ -46,11 +46,11 @@ const orders = [
 ];
 
 const card = (group) => screen.getByRole("region", { name: `${group} Paling Laku` });
+const detailTable = () => screen.getByRole("table", { name: "Rincian Menu" });
 // Each body row of the Rincian Menu table, as its cells' text.
 const tableRows = () =>
-  within(screen.getByRole("table", { name: "Rincian Menu" }))
+  within(detailTable().querySelector("tbody"))
     .getAllByRole("row")
-    .slice(1)
     .map((row) =>
       within(row)
         .getAllByRole("cell")
@@ -58,6 +58,15 @@ const tableRows = () =>
         .map((cell) => (cell.children.length > 1 ? [...cell.children].map((part) => part.textContent).join(" · ") : cell.textContent))
         .map((text) => text.replace(/\s/g, " "))
     );
+// The Total row under the table, as its label and cells' text; null without one.
+const totalRow = () => {
+  const foot = detailTable().querySelector("tfoot");
+  if (!foot) return null;
+  const row = within(foot).getByRole("row");
+  return [within(row).getByRole("rowheader"), ...within(row).getAllByRole("cell")].map((cell) =>
+    cell.textContent.replace(/\s/g, " ")
+  );
+};
 
 describe("Menu Paling Laku tab", () => {
   beforeEach(() => {
@@ -180,6 +189,8 @@ describe("Menu Paling Laku tab", () => {
       ["3", "Mie Goreng · Main Course", "Makanan", "2", "Rp 44.000", "20,091%", "Baru"],
       ["4", "Es Teh · Tea", "Minuman", "5", "Rp 40.000", "18,265%", "-50%"],
     ]);
+    // Terjual, Total Omzet and Kontribusi added up under the table.
+    expect(totalRow()).toEqual(["Total", "12", "Rp 219.000", "100,000%", ""]);
     // This month up to today, against the same days of last month.
     expect(
       screen.getByText(`Tren omzet ${rangeLabel({ from: `${today.slice(0, 8)}01`, to: today })} dibanding`, { exact: false })
@@ -209,9 +220,12 @@ describe("Menu Paling Laku tab", () => {
       ["1", "Nasi Goreng · Main Course", "34,247%"],
       ["2", "Mie Goreng · Main Course", "20,091%"],
     ]);
+    // The Total follows the filter: Makanan's share of the whole omzet.
+    expect(totalRow()).toEqual(["Total", "5", "Rp 119.000", "54,338%", ""]);
 
     fireEvent.click(within(filter).getByRole("button", { name: "Snack" }));
     expect(tableRows()).toEqual([["Belum ada penjualan di periode ini."]]);
+    expect(totalRow()).toBeNull();
   });
 
   it("turns the whole tab round under Kurang Laku: cards, Top 10 and table, the donut as it is", async () => {

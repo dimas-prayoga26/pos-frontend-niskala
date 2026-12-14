@@ -104,3 +104,15 @@ export const buildMenuRows = (menus, previousMenus, { group = "", sortKey = "rev
     rank: rows.findIndex((other) => other[sortKey] === row[sortKey]) + 1,
   }));
 };
+
+// The Total row under Rincian Menu: what the rows shown add up to (the share
+// of one kind under its filter, 100% for Semua).
+export const menuRowsTotal = (rows) =>
+  rows.reduce(
+    (total, row) => ({
+      numberOfOrders: total.numberOfOrders + row.numberOfOrders,
+      revenue: total.revenue + row.revenue,
+      share: total.share + row.share,
+    }),
+    { numberOfOrders: 0, revenue: 0, share: 0 }
+  );
