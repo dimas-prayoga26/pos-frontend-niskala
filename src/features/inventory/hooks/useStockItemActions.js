@@ -17,6 +17,8 @@ const useStockItemActions = ({ onCreated, onUpdated, onDeleted, onCogsSaved }) =
       enqueueSnackbar(response?.status === 200 ? response.data.message : "Bahan berhasil ditambahkan.", {
         variant: "success",
       });
+      // A merk typed in the form is created with the bahan.
+      queryClient.invalidateQueries({ queryKey: ["shopping-merks"] });
       await queryClient.invalidateQueries({ queryKey: ["stock-items"] });
       onCreated?.(response?.data?.data);
     },
@@ -31,6 +33,7 @@ const useStockItemActions = ({ onCreated, onUpdated, onDeleted, onCogsSaved }) =
       refreshStockItems();
       queryClient.invalidateQueries({ queryKey: ["semi-items"] });
       queryClient.invalidateQueries({ queryKey: ["menu-items"] });
+      queryClient.invalidateQueries({ queryKey: ["shopping-merks"] });
       enqueueSnackbar(response?.data?.message || "Bahan berhasil diubah.", { variant: "success" });
       onUpdated?.();
     },

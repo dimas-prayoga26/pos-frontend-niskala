@@ -2,6 +2,7 @@ import OptionalTag from "../../../../shared/ui/OptionalTag";
 import { useMemo, useState } from "react";
 import { enqueueSnackbar } from "notistack";
 import CreatableSelect2 from "../../../../shared/ui/CreatableSelect2";
+import useMerkOptions from "../../hooks/useMerkOptions";
 import { UNIT_OPTIONS } from "../../utils/shopping";
 import { parseCostInput } from "../../utils/stockItems";
 import { areConvertible, convertQuantity, isSameUnit } from "../../utils/units";
@@ -34,11 +35,24 @@ const formatFactor = (value) => Number(value).toLocaleString("id-ID", { maximumF
 // With item it is Edit Bahan: stok and COGS stay. A new satuan converts the
 // bahan (stok, minimum, COGS, resep); 1 old unit = how many new is asked
 // unless the server converts the pair itself (kg and gr). The minimum then
-// shows in the new satuan.
-const StockItemDialog = ({ item = null, stockItems, initialName = "", recipeOnly = false, onSave, onCancel, isSaving }) => {
+// shows in the new satuan. Merk (optional): one of merks (GET
+// /api/shopping/merks, the ones this bahan was bought in first) or a new name,
+// which the server creates.
+const StockItemDialog = ({
+  item = null,
+  stockItems,
+  merks,
+  initialName = "",
+  recipeOnly = false,
+  onSave,
+  onCancel,
+  isSaving,
+}) => {
   const isEdit = Boolean(item);
+  const merkOptions = useMerkOptions(merks);
   const [form, setForm] = useState(() => ({
     name: item?.name ?? initialName,
+    merkId: item?.merkId ?? "",
     category: item?.category ?? "",
     unit: item?.unit ?? "gr",
     minimumStock: item ? minimumInput(item.minimumStock) : "",
@@ -105,9 +119,14 @@ const StockItemDialog = ({ item = null, stockItems, initialName = "", recipeOnly
       return;
     }
 
+    // { merkId } or { merkName } for a new one; Edit Bahan sends null to clear it.
+    const merk = merkOptions.payloadOf(form.merkId);
+
     if (isEdit) {
       onSave({
         name,
+        merkId: null,
+        ...merk,
         category: form.category,
         unit: form.unit,
         minimumStock,
@@ -119,6 +138,7 @@ const StockItemDialog = ({ item = null, stockItems, initialName = "", recipeOnly
 
     onSave({
       name,
+      ...merk,
       category: form.category,
       unit: form.unit,
       stock: 0,
@@ -152,6 +172,19 @@ const StockItemDialog = ({ item = null, stockItems, initialName = "", recipeOnly
             autoFocus
           />
         </label>
+
+        <div className="mb-3">
+          <span className="mb-1 block text-sm font-semibold">Merk <OptionalTag /></span>
+          <CreatableSelect2
+            options={merkOptions.optionsFor("raw", item?.id || item?._id)}
+            value={form.merkId}
+            onSelect={(option) => setField("merkId", option?.id || "")}
+            onCreate={merkOptions.create}
+            placeholder="Cari atau buat merk"
+            label="Merk"
+            disabled={isSaving}
+          />
+        </div>
 
         <div className="mb-3 grid gap-3 sm:grid-cols-2">
           <div>

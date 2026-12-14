@@ -103,9 +103,11 @@ const buildHandlers = (queryClient) => {
 
   return {
     "orders:changed": invalidate("orders"),
-    "menu:changed": invalidate("categories", "menu-items", "orders"),
+    // stock-item-usage: the menus each bahan baku is in (its ⓘ in Stok).
+    "menu:changed": invalidate("categories", "menu-items", "orders", "stock-item-usage"),
     "stock:changed": invalidate(
       "stock-items",
+      "stock-item-usage",
       "semi-items",
       "stock-wastes",
       "stock-opnames",

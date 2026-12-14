@@ -23,6 +23,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   getSemiItems: vi.fn(),
   getSemiProductions: vi.fn(),
   getShoppingSuppliers: vi.fn(),
+  getStockItemUsage: vi.fn(),
   getStockItems: vi.fn(),
   getStockOpnames: vi.fn(),
   getStockWastes: vi.fn(),
@@ -132,6 +133,7 @@ describe("stock management", () => {
     api.getPurchases.mockResolvedValue({ data: { data: { purchases: [], itemGroups: [], total: 0 } } });
     api.getShoppingSuppliers.mockResolvedValue({ data: { data: [] } });
     api.getMerks.mockResolvedValue({ data: { data: [] } });
+    api.getStockItemUsage.mockResolvedValue({ data: { data: [] } });
   });
 
   it("counts a bahan baku in Penyesuaian Stok → Stock Opname, the selisih at its value", async () => {
@@ -323,16 +325,17 @@ describe("stock management", () => {
     expect(summary.children).toHaveLength(4);
     expect(summary.children[0]).toHaveTextContent(/^Total Nilai AsetRp\s120\.488$/);
     expect(summary.children[1]).toHaveTextContent(/^Segera hadir$/);
-    // Merk after Bahan, Satuan after Stok, no Bahan Resep column.
+    // The merk sits under the bahan's name (no Merk column, no toko); Satuan
+    // after Stok, no Bahan Resep column.
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
-      "Bahan", "Merk", "Kategori", "Stok", "Satuan", "Nilai Asset", "COGS Sekarang", "Minimum", "Status", "Aksi",
+      "Bahan", "Kategori", "Stok", "Satuan", "Nilai Asset", "COGS Sekarang", "Minimum", "Status", "Aksi",
     ]);
-    await waitFor(() => expect(milk.cells[1]).toHaveTextContent("Greenfields, Ultra"));
-    expect(rowOf("Bahan 03").cells[1]).toHaveTextContent(/^Ultra$/);
-    expect(rowOf("Air Galon").cells[1]).toHaveTextContent(/^-$/);
-    expect(milk.cells[3]).toHaveTextContent(/^800$/);
-    expect(milk.cells[4]).toHaveTextContent(/^ml$/);
-    expect(milk).toHaveTextContent("Toko Susu");
+    await waitFor(() => expect(milk.cells[0]).toHaveTextContent(/^Susu SegarGreenfields, Ultra$/));
+    expect(rowOf("Bahan 03").cells[0]).toHaveTextContent(/^Bahan 03Ultra$/);
+    expect(rowOf("Air Galon").cells[0]).toHaveTextContent(/^Air Galon$/);
+    expect(milk.cells[2]).toHaveTextContent(/^800$/);
+    expect(milk.cells[3]).toHaveTextContent(/^ml$/);
+    expect(milk).not.toHaveTextContent("Toko Susu");
     expect(milk).toHaveTextContent("Rp 20.488");
     expect(milk).toHaveTextContent("Rp 26 / ml");
     expect(milk).toHaveTextContent("HAMPIR HABIS");
@@ -340,16 +343,19 @@ describe("stock management", () => {
     // Bebas Stok has no asset value (its Rp 10.000 is not shown).
     expect(rowOf("Air Galon")).not.toHaveTextContent("Rp 10.000");
     // Not a Bahan Resep: no COGS.
-    expect(milk.cells[6]).toHaveTextContent("Rp 26 / ml");
-    expect(rowOf("Air Galon").cells[6]).toHaveTextContent(/^-$/);
+    expect(milk.cells[5]).toHaveTextContent("Rp 26 / ml");
+    expect(rowOf("Air Galon").cells[5]).toHaveTextContent(/^-$/);
     expect(screen.getByText(/^Showing/)).toHaveTextContent("Showing 1 - 10 of 12");
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText(/^Showing/)).toHaveTextContent("Showing 11 - 12 of 12");
 
-    fireEvent.change(screen.getByPlaceholderText("Search stock"), { target: { value: "toko susu" } });
+    fireEvent.change(screen.getByPlaceholderText("Search stock"), { target: { value: "susu segar" } });
     expect(screen.getByText(/^Showing/)).toHaveTextContent("Showing 1 - 1 of 1");
+    // The toko is no longer shown, so it does not match.
+    fireEvent.change(screen.getByPlaceholderText("Search stock"), { target: { value: "toko susu" } });
+    expect(screen.getByText("No stock data found")).toBeInTheDocument();
 
     // A merk finds the bahan bought in it.
     fireEvent.change(screen.getByPlaceholderText("Search stock"), { target: { value: "ultra" } });
@@ -382,6 +388,76 @@ describe("stock management", () => {
     expect(screen.queryByRole("region", { name: "Ringkasan Bahan Baku" })).not.toBeInTheDocument();
   });
 
+  it("sets a bahan's own merk in Tambah and Edit Bahan, listed first under its name", async () => {
+    api.getStockItems.mockResolvedValue({
+      data: {
+        data: [stockItem(40, { name: "Gula", merkId: 2, merkName: "Gulaku" }), stockItem(41, { name: "Teh" })],
+      },
+    });
+    // Gula was bought in Rose Brand and in its own merk, Gulaku.
+    api.getMerks.mockResolvedValue({
+      data: {
+        data: [
+          { id: 1, name: "Rose Brand", rawItemIds: [40], supplyItemIds: [] },
+          { id: 2, name: "Gulaku", rawItemIds: [40], supplyItemIds: [] },
+          { id: 3, name: "Sosro", rawItemIds: [], supplyItemIds: [] },
+        ],
+      },
+    });
+    api.updateStockItem.mockResolvedValue({ data: { message: "Gula disimpan." } });
+    api.addStockItem.mockResolvedValue({ status: 201, data: { success: true } });
+    renderWithProviders(<StockManagement />, { preloadedState: asAdmin });
+
+    const gula = await findRow("Gula");
+    await waitFor(() => expect(gula.cells[0]).toHaveTextContent(/^GulaGulaku, Rose Brand$/));
+    expect(rowOf("Teh").cells[0]).toHaveTextContent(/^Teh$/);
+
+    // Edit Bahan shows its merk, the ones it was bought in first; clearing it sends null.
+    fireEvent.click(rowAction(gula, "Edit"));
+    const editForm = screen.getByRole("form", { name: "Form edit bahan" });
+    const editMerk = within(editForm).getByLabelText("Merk");
+    expect($(editMerk).val()).toBe("2");
+    expect(Array.from(editMerk.querySelectorAll("optgroup")).map((group) => group.label)).toEqual([
+      "Pernah dibeli",
+      "Merk lain",
+    ]);
+    act(() => {
+      $(editMerk).val("").trigger("select2:clear");
+    });
+    fireEvent.click(within(editForm).getByRole("button", { name: "Simpan" }));
+    await waitFor(() =>
+      expect(api.updateStockItem.mock.calls[0][0]).toEqual(
+        expect.objectContaining({ stockItemId: 40, name: "Gula", merkId: null })
+      )
+    );
+    expect(api.updateStockItem.mock.calls[0][0]).not.toHaveProperty("merkName");
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Form edit bahan" })).not.toBeInTheDocument());
+
+    // Tambah Bahan with a merk typed in: the server creates it.
+    fireEvent.click(screen.getByRole("button", { name: "Tambah Bahan" }));
+    const addForm = screen.getByRole("form", { name: "Form tambah bahan" });
+    fireEvent.change(within(addForm).getByPlaceholderText("Contoh: Cabe Rawit"), { target: { value: "Kopi Bubuk" } });
+    const addMerk = within(addForm).getByLabelText("Merk");
+    await act(async () => {
+      $(addMerk).trigger(
+        $.Event("select2:select", { params: { data: { id: "new:Kapal Api", text: "Kapal Api", newTag: true } } })
+      );
+    });
+    pick(within(addForm).getByLabelText("Kategori"), "Umum", "Umum");
+    fireEvent.click(within(addForm).getByRole("button", { name: "Simpan" }));
+    await waitFor(() =>
+      expect(api.addStockItem.mock.calls[0][0]).toEqual({
+        name: "Kopi Bubuk",
+        merkName: "Kapal Api",
+        category: "Umum",
+        unit: "gr",
+        stock: 0,
+        minimumStock: 0,
+        isRecipeIngredient: true,
+      })
+    );
+  });
+
   it("writes Stok and Minimum with Indonesian separators", async () => {
     api.getStockItems.mockResolvedValue({
       data: {
@@ -394,10 +470,48 @@ describe("stock management", () => {
     renderWithProviders(<StockManagement />, { preloadedState: asAdmin });
 
     const chicken = await findRow("Ayam");
-    expect(chicken.cells[3]).toHaveTextContent(/^-2\.340$/);
-    expect(chicken.cells[7]).toHaveTextContent(/^1\.500$/);
-    expect(rowOf("Keju").cells[3]).toHaveTextContent(/^2,5$/);
-    expect(rowOf("Keju").cells[7]).toHaveTextContent(/^0,25$/);
+    expect(chicken.cells[2]).toHaveTextContent(/^-2\.340$/);
+    expect(chicken.cells[6]).toHaveTextContent(/^1\.500$/);
+    expect(rowOf("Keju").cells[2]).toHaveTextContent(/^2,5$/);
+    expect(rowOf("Keju").cells[6]).toHaveTextContent(/^0,25$/);
+  });
+
+  it("lists the menus and bahan olahan using a bahan baku in the ⓘ by its name", async () => {
+    api.getStockItemUsage.mockResolvedValue({
+      data: {
+        data: [
+          { stockItemId: 1, menus: ["Cafe Latte", "Hot Cafe Latte"], semiItems: ["Saus Katsu"] },
+          { stockItemId: 4, menus: Array.from({ length: 9 }, (_, index) => `Menu ${index + 1}`), semiItems: [] },
+        ],
+      },
+    });
+    // Cashiers see it too.
+    renderWithProviders(<StockManagement />, { preloadedState: asCashier });
+
+    const milk = await findRow("Susu Segar");
+    await waitFor(() => expect(api.getStockItemUsage).toHaveBeenCalled());
+    const icon = within(milk.cells[0]).getByRole("button", { name: "Keterangan Susu Segar" });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    fireEvent.mouseEnter(icon.parentElement);
+    const tip = await screen.findByRole("tooltip");
+    await waitFor(() => expect(within(tip).getAllByRole("list")).toHaveLength(2));
+    const [menus, semis] = within(tip).getAllByRole("list");
+    expect(within(menus).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Cafe Latte",
+      "Hot Cafe Latte",
+    ]);
+    expect(within(semis).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Saus Katsu"]);
+    expect(tip).toHaveTextContent("Dipakai di menu (2)");
+    expect(tip).toHaveTextContent("Dipakai di bahan olahan (1)");
+    fireEvent.mouseLeave(icon.parentElement);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+
+    // A long list goes in two columns; a bahan in no recipe says so (focus opens it too).
+    fireEvent.focus(within(rowOf("Bahan 04")).getByRole("button", { name: "Keterangan Bahan 04" }));
+    expect(within(await screen.findByRole("tooltip")).getByRole("list")).toHaveClass("columns-2");
+    fireEvent.blur(within(rowOf("Bahan 04")).getByRole("button", { name: "Keterangan Bahan 04" }));
+    fireEvent.focus(within(rowOf("Bahan 03")).getByRole("button", { name: "Keterangan Bahan 03" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/^Belum dipakai di menu\.$/);
   });
 
   it("has no Tambah Stok: a new bahan baku comes from Tambah Belanja", async () => {

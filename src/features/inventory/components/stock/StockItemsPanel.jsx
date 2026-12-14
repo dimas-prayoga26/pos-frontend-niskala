@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import ActionMenu from "../../../../shared/ui/ActionMenu";
+import InfoTip from "../../../../shared/ui/InfoTip";
 import { costDisplay, currency, quantityDisplay } from "../../utils/format";
 import {
   RECIPE_USE_FILTERS,
@@ -11,12 +12,46 @@ import {
   isRecipeIngredient,
 } from "../../utils/stockItems";
 
+// More names than this go in two columns, in a wider tooltip.
+const LONG_LIST = 8;
+
+const UsageList = ({ title, names }) => (
+  <div className="mt-1 first:mt-0">
+    <p className="text-[#ababab]">
+      {title} ({names.length})
+    </p>
+    <ul className={`mt-1 list-disc pl-4 ${names.length > LONG_LIST ? "columns-2 gap-x-6" : ""}`}>
+      {names.map((name) => (
+        <li key={name}>{name}</li>
+      ))}
+    </ul>
+  </div>
+);
+
+// The ⓘ by a bahan's name: the menus and bahan olahan whose recipe uses it
+// (usage is undefined while the list loads).
+const UsageInfo = ({ name, usage, isLoading }) => {
+  const menus = usage?.menus || [];
+  const semiItems = usage?.semiItems || [];
+  const isLong = Math.max(menus.length, semiItems.length) > LONG_LIST;
+
+  return (
+    <InfoTip label={name} width={isLong ? 384 : 256}>
+      {isLoading ? "Memuat..." : !menus.length && !semiItems.length && "Belum dipakai di menu."}
+      {menus.length > 0 && <UsageList title="Dipakai di menu" names={menus} />}
+      {semiItems.length > 0 && <UsageList title="Dipakai di bahan olahan" names={semiItems} />}
+    </InfoTip>
+  );
+};
+
 const pagerButtonClass =
   "rounded-lg bg-[#262626] px-3 py-2 font-semibold text-[#f5f5f5] disabled:cursor-not-allowed disabled:opacity-40";
 
 // "Bahan Baku" tab: searchable, paged stock list. The page resets whenever
-// the tab is reopened or the search changes. Merk: the merk each bahan was
-// bought in (merks from GET /api/shopping/merks). A row's actions sit behind
+// the tab is reopened or the search changes. Under each name: its merk (its
+// own, then the ones it was bought in; merks from GET /api/shopping/merks).
+// Its ⓘ lists the menus and bahan olahan using it (usage, GET
+// /api/stock-item/usage). A row's actions sit behind
 // its "⋮": staff adjust a bahan with Penyesuaian Stok (Buang or Stock Opname;
 // not those with Bebas Stok); admins Edit it (Bahan Resep is set there) or
 // Hapus it; "Ubah" only shows when onEditCogs is given. Riwayat Kerugian opens
@@ -25,6 +60,7 @@ const pagerButtonClass =
 const StockItemsPanel = ({
   stockItems,
   merks,
+  usage,
   searchQuery,
   onSearchChange,
   isAdmin,
@@ -39,9 +75,13 @@ const StockItemsPanel = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [recipeUse, setRecipeUse] = useState("all");
   const itemsWithMerk = useMemo(() => {
-    const merkNames = getMerkNamesByStockItem(merks);
+    const merkNames = getMerkNamesByStockItem(merks, stockItems);
     return stockItems.map((item) => ({ ...item, merk: merkNames.get(String(item.id || item._id)) || "" }));
   }, [stockItems, merks]);
+  const usageById = useMemo(
+    () => new Map((usage || []).map((entry) => [String(entry.stockItemId), entry])),
+    [usage]
+  );
   const filteredItems = useMemo(
     () => filterByRecipeUse(filterStockItems(itemsWithMerk, searchQuery), recipeUse),
     [itemsWithMerk, searchQuery, recipeUse]
@@ -123,7 +163,6 @@ const StockItemsPanel = ({
           <thead className="bg-[#333] text-[#ababab]">
             <tr>
               <th className="p-3">Bahan</th>
-              <th className="p-3">Merk</th>
               <th className="p-3">Kategori</th>
               <th className="p-3 text-center">Stok</th>
               <th className="p-3 text-center">Satuan</th>
@@ -138,12 +177,16 @@ const StockItemsPanel = ({
             {paginatedItems.map((item) => (
               <tr key={item.id || item._id} className="border-b border-gray-600 hover:bg-[#333]">
                 <td className="p-4">
-                  <p className="font-semibold">{item.name}</p>
-                  {item.supplier && (
-                    <p className="mt-1 text-xs font-medium text-[#ababab]">{item.supplier}</p>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    <p className="font-semibold">{item.name}</p>
+                    <UsageInfo
+                      name={item.name}
+                      usage={usageById.get(String(item.id || item._id))}
+                      isLoading={!usage}
+                    />
+                  </div>
+                  {item.merk && <p className="mt-1 text-xs font-medium text-[#ababab]">{item.merk}</p>}
                 </td>
-                <td className="p-4">{item.merk || <span className="text-[#ababab]">-</span>}</td>
                 <td className="p-4">{item.category || "-"}</td>
                 <td className="p-4">
                   <span className="block text-center font-semibold">
@@ -193,7 +236,7 @@ const StockItemsPanel = ({
             ))}
             {filteredItems.length === 0 && (
               <tr>
-                <td className="p-4 text-center text-[#ababab]" colSpan={10}>
+                <td className="p-4 text-center text-[#ababab]" colSpan={9}>
                   No stock data found
                 </td>
               </tr>

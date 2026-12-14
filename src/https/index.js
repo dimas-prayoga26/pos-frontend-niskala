@@ -204,6 +204,8 @@ export const addPaymentSourceMutation = ({ id, ...data }) =>
   axiosWrapper.post(`/api/payment-source/${id}/mutations`, data);
 export const addStockItem = (data) => axiosWrapper.post("/api/stock-item/", data);
 export const getStockItems = () => axiosWrapper.get("/api/stock-item");
+// Per bahan baku, the menus and bahan olahan whose recipe uses it.
+export const getStockItemUsage = () => axiosWrapper.get("/api/stock-item/usage");
 export const updateStockItem = ({ stockItemId, ...stockItemData }) =>
   axiosWrapper.put(`/api/stock-item/${stockItemId}`, stockItemData);
 export const updateStockCogs = ({ stockItemId, ...data }) =>

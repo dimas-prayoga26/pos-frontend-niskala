@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
 import { useSelector } from "react-redux";
-import { getMerks, getSemiItems, getStockItems } from "../api";
+import { getMerks, getSemiItems, getStockItemUsage, getStockItems } from "../api";
 import usePreparedItemActions from "../hooks/usePreparedItemActions";
 import useStockItemActions from "../hooks/useStockItemActions";
 import useOpnameActions from "../hooks/useOpnameActions";
@@ -125,6 +125,8 @@ const StockManagement = ({ onRestock, createItem }) => {
   });
   // Merk column of Bahan Baku; without it the column shows "-".
   const { data: merksRes } = useQuery({ queryKey: ["shopping-merks"], queryFn: getMerks });
+  // The ⓘ of each bahan baku: the menus and bahan olahan using it.
+  const { data: usageRes } = useQuery({ queryKey: ["stock-item-usage"], queryFn: getStockItemUsage });
   const { data: semiItemsRes, isError: isSemiError } = useQuery({
     queryKey: ["semi-items"],
     queryFn: getSemiItems,
@@ -226,6 +228,7 @@ const StockManagement = ({ onRestock, createItem }) => {
         <StockItemsPanel
           stockItems={stockItems}
           merks={merksRes?.data?.data}
+          usage={usageRes?.data?.data}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           isAdmin={isAdmin}
@@ -242,6 +245,7 @@ const StockManagement = ({ onRestock, createItem }) => {
       {isAdmin && addingItem && (
         <StockItemDialog
           stockItems={stockItems}
+          merks={merksRes?.data?.data}
           initialName={addingItem.name}
           recipeOnly={addingItem.recipeOnly}
           onSave={stockActions.createItem}
@@ -255,6 +259,7 @@ const StockManagement = ({ onRestock, createItem }) => {
           key={editingItem.id || editingItem._id}
           item={editingItem}
           stockItems={stockItems}
+          merks={merksRes?.data?.data}
           onSave={(payload) => stockActions.updateItem(editingItem, payload)}
           onCancel={() => setEditingItem(null)}
           isSaving={stockActions.isUpdating}

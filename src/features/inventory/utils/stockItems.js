@@ -30,16 +30,18 @@ export const filterByRecipeUse = (stockItems, filterKey) => {
   return stockItems;
 };
 
-// Merk per bahan baku: the merk its posted belanja were bought in (GET
-// /api/shopping/merks lists each merk with its rawItemIds), by name.
-export const getMerkNamesByStockItem = (merks = []) => {
+// Merk per bahan baku, by name: its own merk (Tambah / Edit Bahan, merkName
+// of stockItems) first, then the merk its posted belanja were bought in (GET
+// /api/shopping/merks lists each merk with its rawItemIds), each once.
+export const getMerkNamesByStockItem = (merks = [], stockItems = []) => {
   const names = new Map();
-  merks.forEach((merk) =>
-    (merk.rawItemIds || []).forEach((id) => {
-      const key = String(id);
-      names.set(key, [...(names.get(key) || []), merk.name]);
-    })
-  );
+  const add = (id, name) => {
+    const key = String(id);
+    const list = names.get(key) || [];
+    if (name && !list.includes(name)) names.set(key, [...list, name]);
+  };
+  (stockItems || []).forEach((item) => add(item.id || item._id, item.merkName));
+  (merks || []).forEach((merk) => (merk.rawItemIds || []).forEach((id) => add(id, merk.name)));
   return new Map([...names].map(([id, list]) => [id, list.join(", ")]));
 };
 
@@ -63,7 +65,6 @@ export const filterStockItems = (stockItems, searchQuery) => {
       item.averageCost,
       item.stockValue,
       item.status,
-      item.supplier,
     ]
       .join(" ")
       .toLowerCase()
