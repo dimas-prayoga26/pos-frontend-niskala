@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import { MdArrowDownward, MdArrowUpward } from "react-icons/md";
 import { formatCurrency } from "../../../shared/lib/format";
-import { buildMenuRows } from "../utils/menuTable";
+import { buildMenuRows, menuRowsTotal } from "../utils/menuTable";
 import { MENU_GROUPS } from "./menuGroups";
 
 const FILTERS = [{ key: "", label: "Semua" }, ...MENU_GROUPS.map((group) => ({ key: group, label: group }))];
@@ -59,6 +59,7 @@ const MenuDetailTable = ({ menus, unsoldMenus = [], least = false, previousMenus
     () => buildMenuRows(least ? [...menus, ...unsoldMenus] : menus, previousMenus, { group, sortKey, least }),
     [group, least, menus, previousMenus, sortKey, unsoldMenus]
   );
+  const total = useMemo(() => menuRowsTotal(rows), [rows]);
 
   let emptyText = "";
   if (isLoading) emptyText = "...";
@@ -139,6 +140,19 @@ const MenuDetailTable = ({ menus, unsoldMenus = [], least = false, previousMenus
               ))
             )}
           </tbody>
+          {!emptyText && (
+            <tfoot className="border-t-2 border-[#444] bg-[#1f1f1f] tabular-nums font-bold text-[#f5f5f5]">
+              <tr>
+                <th scope="row" colSpan={3} className="p-3 text-left">
+                  Total
+                </th>
+                <td className="p-3 text-right">{numberFormatter.format(total.numberOfOrders)}</td>
+                <td className="p-3 text-right">{formatCurrency(total.revenue)}</td>
+                <td className="p-3 text-right">{shareFormatter.format(total.share * 100)}%</td>
+                <td className="p-3" />
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </section>
