@@ -206,6 +206,8 @@ export const addStockItem = (data) => axiosWrapper.post("/api/stock-item/", data
 export const getStockItems = () => axiosWrapper.get("/api/stock-item");
 // Per bahan baku, the menus and bahan olahan whose recipe uses it.
 export const getStockItemUsage = () => axiosWrapper.get("/api/stock-item/usage");
+// Terpakai Hari Ini: rupiah and quantity of bahan baku today's sales and cooking used.
+export const getStockUsageToday = () => axiosWrapper.get("/api/stock-item/usage/today");
 export const updateStockItem = ({ stockItemId, ...stockItemData }) =>
   axiosWrapper.put(`/api/stock-item/${stockItemId}`, stockItemData);
 export const updateStockCogs = ({ stockItemId, ...data }) =>

@@ -26,6 +26,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   getStockItemUsage: vi.fn(),
   getStockItems: vi.fn(),
   getStockOpnames: vi.fn(),
+  getStockUsageToday: vi.fn(),
   getStockWastes: vi.fn(),
   getSupplyItems: vi.fn(),
   recordSemiProduction: vi.fn(),
@@ -134,6 +135,7 @@ describe("stock management", () => {
     api.getShoppingSuppliers.mockResolvedValue({ data: { data: [] } });
     api.getMerks.mockResolvedValue({ data: { data: [] } });
     api.getStockItemUsage.mockResolvedValue({ data: { data: [] } });
+    api.getStockUsageToday.mockResolvedValue({ data: { data: { date: "2026-12-14", totalCost: 0, items: [] } } });
   });
 
   it("counts a bahan baku in Penyesuaian Stok → Stock Opname, the selisih at its value", async () => {
@@ -320,11 +322,15 @@ describe("stock management", () => {
 
     const milk = await findRow("Susu Segar");
     // Four cards above the table: Total Nilai Aset of every bahan baku
-    // (20.488 + 10 × 10.000; Bebas Stok adds none), then three "Segera hadir".
+    // (20.488 + 10 × 10.000; Bebas Stok adds none), Terpakai Hari Ini (none
+    // yet), then two "Segera hadir".
     const summary = screen.getByRole("region", { name: "Ringkasan Bahan Baku" });
     expect(summary.children).toHaveLength(4);
     expect(summary.children[0]).toHaveTextContent(/^Total Nilai AsetRp\s120\.488$/);
-    expect(summary.children[1]).toHaveTextContent(/^Segera hadir$/);
+    await waitFor(() => expect(summary.children[1]).toHaveTextContent(/^Terpakai Hari IniRp\s0Belum ada$/));
+    expect(summary.children[1]).toBeDisabled();
+    expect(summary.children[2]).toHaveTextContent(/^Segera hadir$/);
+    expect(summary.children[3]).toHaveTextContent(/^Segera hadir$/);
     // The merk sits under the bahan's name (no Merk column, no toko); Satuan
     // after Stok, no Bahan Resep column.
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
@@ -365,6 +371,45 @@ describe("stock management", () => {
     expect(screen.getByText("No stock data found")).toBeInTheDocument();
     // The search does not change the total.
     expect(summary.children[0]).toHaveTextContent("Rp 120.488");
+  });
+
+  it("shows today's bahan baku use in Terpakai Hari Ini and opens the top 5", async () => {
+    const used = (stockItemId, name, quantity, unit, cost) => ({ stockItemId, name, quantity, unit, cost });
+    api.getStockUsageToday.mockResolvedValue({
+      data: {
+        data: {
+          date: "2026-12-14",
+          totalCost: 113320,
+          items: [
+            used(1, "Ayam Fillet", 1200, "gr", 48000),
+            used(2, "Beef Slice", 320, "gr", 33920),
+            used(3, "Beras", 1.8, "kg", 23400),
+            used(4, "Bawang Merah", 150, "gr", 6600),
+            used(5, "Basil Thailand", 40, "gr", 1200),
+            used(6, "Garam", 10, "gr", 200),
+          ],
+        },
+      },
+    });
+    renderWithProviders(<StockManagement />, { preloadedState: asAdmin });
+
+    await findRow("Susu Segar");
+    const card = screen.getByRole("button", { name: /^Terpakai Hari Ini/ });
+    await waitFor(() => expect(card).toHaveTextContent("Rp 113.320"));
+    expect(card).toHaveTextContent(/Ayam Fillet, Beef Slice, Beras, Bawang Merah, Basil Thailand$/);
+    expect(card).not.toHaveTextContent("Garam");
+
+    fireEvent.click(card);
+    const dialog = screen.getByRole("dialog", { name: "Terpakai Hari Ini" });
+    expect(within(dialog).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+      "1Ayam Fillet1.200 grRp 48.000",
+      "2Beef Slice320 grRp 33.920",
+      "3Beras1,8 kgRp 23.400",
+      "4Bawang Merah150 grRp 6.600",
+      "5Basil Thailand40 grRp 1.200",
+    ]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }));
+    expect(screen.queryByRole("dialog", { name: "Terpakai Hari Ini" })).not.toBeInTheDocument();
   });
 
   it("sums the Nilai Asset of Bahan Resep and Bukan Resep in Total Nilai Aset", async () => {

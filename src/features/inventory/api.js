@@ -30,6 +30,7 @@ export {
   getShoppingSuppliers,
   getStockItemUsage,
   getStockItems,
+  getStockUsageToday,
   getStockOpnames,
   getStockWastes,
   getSupplyItems,

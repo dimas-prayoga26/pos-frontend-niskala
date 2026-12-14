@@ -12,6 +12,7 @@ const REFERENCE_LABELS = {
   supply_purchase: "Belanja lainnya",
   supply_purchase_edit: "Ubah item belanja lainnya",
   supply_purchase_delete: "Hapus item belanja lainnya",
+  order: "Penjualan",
 };
 
 export const getMutationLabel = (mutation) =>

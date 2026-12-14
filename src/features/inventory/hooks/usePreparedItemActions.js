@@ -18,10 +18,12 @@ const showError = (fallback) => (error) => {
 // Callers pass callbacks to close their dialog.
 const usePreparedItemActions = ({ onSaved, onDeleted, onProduced }) => {
   const queryClient = useQueryClient();
-  // Cooking also moves bahan baku stock, so both lists are refreshed.
+  // Cooking also moves bahan baku stock, so both lists (and Terpakai Hari
+  // Ini) are refreshed.
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["semi-items"] });
     queryClient.invalidateQueries({ queryKey: ["stock-items"] });
+    queryClient.invalidateQueries({ queryKey: ["stock-usage-today"] });
     queryClient.invalidateQueries({ queryKey: ["semi-productions"] });
     queryClient.invalidateQueries({ queryKey: ["stock-wastes"] });
   };
