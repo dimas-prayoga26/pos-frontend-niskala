@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
 import { useSelector } from "react-redux";
-import { getMerks, getSemiItems, getStockItems } from "../api";
+import { getMerks, getSemiItems, getStockItems, getStockUsageToday } from "../api";
 import usePreparedItemActions from "../hooks/usePreparedItemActions";
 import useStockItemActions from "../hooks/useStockItemActions";
 import useOpnameActions from "../hooks/useOpnameActions";
@@ -125,6 +125,8 @@ const StockManagement = ({ onRestock, createItem }) => {
   });
   // Merk column of Bahan Baku; without it the column shows "-".
   const { data: merksRes } = useQuery({ queryKey: ["shopping-merks"], queryFn: getMerks });
+  // Terpakai Hari Ini card.
+  const { data: usageTodayRes } = useQuery({ queryKey: ["stock-usage-today"], queryFn: getStockUsageToday });
   const { data: semiItemsRes, isError: isSemiError } = useQuery({
     queryKey: ["semi-items"],
     queryFn: getSemiItems,
@@ -221,7 +223,7 @@ const StockManagement = ({ onRestock, createItem }) => {
           onBack={() => setHistoryView(null)}
         />
       )}
-      {activeStockTab === "stock" && !historyView && <StockSummaryCards stockItems={stockItems} />}
+      {activeStockTab === "stock" && !historyView && <StockSummaryCards stockItems={stockItems} usageToday={usageTodayRes?.data?.data} />}
       {activeStockTab === "stock" && !historyView && (
         <StockItemsPanel
           stockItems={stockItems}

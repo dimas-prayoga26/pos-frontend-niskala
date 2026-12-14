@@ -102,10 +102,12 @@ const buildHandlers = (queryClient) => {
     keys.forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 
   return {
-    "orders:changed": invalidate("orders"),
+    // stock-usage-today: Terpakai Hari Ini in Stok (sales and cooking).
+    "orders:changed": invalidate("orders", "stock-usage-today"),
     "menu:changed": invalidate("categories", "menu-items", "orders"),
     "stock:changed": invalidate(
       "stock-items",
+      "stock-usage-today",
       "semi-items",
       "stock-wastes",
       "stock-opnames",

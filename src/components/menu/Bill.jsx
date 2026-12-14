@@ -64,8 +64,6 @@ const Bill = () => {
   // order is saved with the platform as its payment (GoFood, ShopeeFood...).
   const isOnlineOrder = orderType === "Online";
   const needsPaymentChoice = !isCrewOrder && !isOnlineOrder;
-  const onlineOrderCharge = 0;
-  const taxableTotal = total + onlineOrderCharge;
   const itemTax = isCrewOrder
     ? 0
     : cartData.reduce(
@@ -76,7 +74,7 @@ const Bill = () => {
   const platformFee = orderType === "Online" ? Math.max(rawPlatformFee, 0) : 0;
   const tax = itemTax;
   const taxLabel = getTaxLabel(cartData);
-  const totalPriceWithTax = isCrewOrder ? 0 : Math.max(taxableTotal + tax - platformFee, 0);
+  const totalPriceWithTax = isCrewOrder ? 0 : Math.max(total + tax - platformFee, 0);
   const isCateringOrder = cartData.some(
     (item) => item.categoryName === "Catering"
   );
@@ -141,7 +139,6 @@ const Bill = () => {
     orderStatus: "In Progress",
     bills: {
       total: isCrewOrder ? 0 : total,
-      onlineOrderCharge,
       tax: tax,
       totalWithTax: totalPriceWithTax,
       dp: cateringDp,
@@ -360,16 +357,6 @@ const Bill = () => {
           <p className="text-xs text-[#ababab] font-medium mt-2">Konsumsi Crew</p>
           <h1 className="text-emerald-300 text-md font-bold">
             -{formatCurrency(total)}
-          </h1>
-        </div>
-      )}
-      {onlineOrderCharge > 0 && (
-        <div className="flex items-center justify-between px-5 mt-2">
-          <p className="text-xs text-[#ababab] font-medium mt-2">
-            Online
-          </p>
-          <h1 className="text-[#f5f5f5] text-md font-bold">
-            {formatCurrency(onlineOrderCharge)}
           </h1>
         </div>
       )}

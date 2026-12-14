@@ -8,6 +8,7 @@ import {
   getOrderNetRevenue,
   getOrdersGrossRevenueTotal,
   getOrderReceivedAmount,
+  getOrderTotalBreakdown,
   getOrdersNetRevenueTotal,
   getOrdersHppTotal,
   isCashPayment,
@@ -90,6 +91,29 @@ describe("revenue breakdown", () => {
     expect(getOrderNetRevenue(qris(150000, "2026-10-05 09:00:00"))).toBe(148950);
     // September keeps the flat fee, even for small payments.
     expect(getOrderIncomeDeduction(qris(50000, "2026-09-30 23:30:00"))).toBe(350);
+  });
+
+  it("uses the QRIS fee saved with the nota, the rule only for a DP not yet paid in full", () => {
+    // Saved at another rate than today's 0.7%: the nota keeps its own fee.
+    const saved = {
+      orderType: "Offline",
+      paymentMethod: "QRIS",
+      orderDate: "2026-12-09 17:22:29",
+      bills: { totalWithTax: 294000, qrisFee: 1470, netTotal: 292530 },
+    };
+    expect(getOrderIncomeDeduction(saved)).toBe(1470);
+    expect(getOrderNetRevenue(saved)).toBe(292530);
+    expect(getOrderTotalBreakdown(saved)).toMatchObject({ gross: 294000, net: 292530, deductionLabel: "QRIS" });
+    // A saved fee of 0 (up to Rp100.000) stays 0.
+    expect(getOrderIncomeDeduction({ ...saved, bills: { totalWithTax: 46000, qrisFee: 0 } })).toBe(0);
+
+    // A catering DP: 0.7% of what came in so far.
+    const dp = {
+      ...saved,
+      bills: { totalWithTax: 500000, qrisFee: 3500, dp: 200000 },
+      cateringDetails: { paymentPlan: "DP", isPaid: false, dp: 200000 },
+    };
+    expect(getOrderIncomeDeduction(dp)).toBe(1400);
   });
 
   it("normalizes payment and platform labels for reporting", () => {

@@ -231,16 +231,6 @@ const OrderDetailsDialog = ({ order, onClose, actions = null, onCateringPaymentA
             <span>Subtotal</span>
             <span>{formatCurrency(order.bills?.total)}</span>
           </div>
-          {(Number(order.bills?.onlineOrderCharge) || 0) > 0 && (
-            <div className="mt-2 flex justify-between text-sm text-[#ababab]">
-              <span>Online</span>
-              <span>{formatCurrency(order.bills.onlineOrderCharge)}</span>
-            </div>
-          )}
-          <div className="mt-2 flex justify-between text-sm text-[#ababab]">
-            <span>Tax</span>
-            <span>{formatCurrency(order.bills?.tax)}</span>
-          </div>
           {platformFee > 0 && (
             <div className="mt-2 flex justify-between text-sm text-[#ababab]">
               <span>Biaya Platform</span>

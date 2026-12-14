@@ -1,7 +1,6 @@
 // What the order card and its Order Details both show.
 
-export const isOnlineOrder = (order) =>
-  order?.orderType === "Online" || (Number(order?.bills?.onlineOrderCharge) || 0) > 0;
+export const isOnlineOrder = (order) => order?.orderType === "Online";
 
 // A catering order's payment: billed, paid (all of it unless paid by DP, then
 // what came in so far), what is left and its labels.
