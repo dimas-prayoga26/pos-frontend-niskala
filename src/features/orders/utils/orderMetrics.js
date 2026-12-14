@@ -92,16 +92,23 @@ const isQrisFeeFree = (order, amount) =>
   getJakartaDateKey(order?.orderDate || new Date()) >= QRIS_FREE_LIMIT_SINCE;
 
 // Online orders are settled by the platform, so only in-store QR payments pay
-// the QRIS fee, and not when the payment is within the fee-free limit.
+// the QRIS fee, and not when the payment is within the fee-free limit. A
+// saved nota carries its fee (bills.qrisFee, orders.qris_fee) for its whole
+// bill, so a later change of the rate leaves it as it was; the rule is used
+// for an amount that is not the whole bill (a catering DP not yet paid in full).
 export const getOrderQrisDeduction = (
   order,
   grossRevenue = getOrderGrossRevenue(order)
-) =>
-  order?.orderType !== "Online" &&
-  isQrPayment(order?.paymentMethod) &&
-  !isQrisFeeFree(order, grossRevenue)
-    ? Math.max(grossRevenue * QRIS_FEE_RATE, 0)
-    : 0;
+) => {
+  if (order?.orderType === "Online" || !isQrPayment(order?.paymentMethod)) return 0;
+
+  const savedFee = order?.bills?.qrisFee;
+  if (savedFee !== undefined && savedFee !== null && grossRevenue === (Number(order?.bills?.totalWithTax) || 0)) {
+    return toPositiveNumber(savedFee);
+  }
+
+  return isQrisFeeFree(order, grossRevenue) ? 0 : Math.max(grossRevenue * QRIS_FEE_RATE, 0);
+};
 
 export const getOrderIncomeDeduction = (
   order,

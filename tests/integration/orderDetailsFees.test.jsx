@@ -62,9 +62,10 @@ describe("Order Details fees", () => {
     expect(row("Total")).toHaveTextContent(/Rp\s40\.000$/);
   });
 
-  it("still shows Tax on a nota that was taxed", () => {
+  it("shows no Tax row, even for a nota that was taxed", () => {
     renderOrder(order(16500, { paymentMethod: "Tunai", bills: { total: 15000, tax: 1500, totalWithTax: 16500 } }));
 
-    expect(row("Tax")).toHaveTextContent(/Rp\s1\.500$/);
+    expect(screen.queryByText("Tax")).not.toBeInTheDocument();
+    expect(row("Total")).toHaveTextContent(/Rp\s16\.500$/);
   });
 });
