@@ -39,7 +39,8 @@ export const buildRekapRows = (notas, totalSpending, { showUnits = true } = {}) 
           ...(showUnits
             ? [item.packSize ? `${item.unit} (isi ${quantityDisplay(item.packSize, item.packUnit)})` : item.unit || ""]
             : []),
-          item.unitPrice,
+          // No harga satuan for a gramasi of 0 (not known).
+          Number(item.quantity) > 0 ? item.unitPrice : "",
           item.total,
         ],
       });

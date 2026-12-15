@@ -478,6 +478,7 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
           showUnits={historyKind.showUnits}
           stockUnit={editingItem.stockUnit || ""}
           previousStockQuantity={editingItem.stockQuantity}
+          spendingOnly={editingItem.stockQuantity === null}
           merkOptions={editMerk.optionsFor(
             historyKind.key,
             editingItem[historyKind.itemIdKey] ?? openGroup?.stockItemId

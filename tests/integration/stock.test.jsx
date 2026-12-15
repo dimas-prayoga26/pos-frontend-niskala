@@ -24,8 +24,9 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   getSemiProductions: vi.fn(),
   getShoppingSuppliers: vi.fn(),
   getStockItems: vi.fn(),
+  getStockLastUsed: vi.fn(),
   getStockOpnames: vi.fn(),
-  getStockUsageToday: vi.fn(),
+  getStockUsageHistory: vi.fn(),
   getStockWastes: vi.fn(),
   getSupplyItems: vi.fn(),
   recordSemiProduction: vi.fn(),
@@ -133,7 +134,7 @@ describe("stock management", () => {
     api.getPurchases.mockResolvedValue({ data: { data: { purchases: [], itemGroups: [], total: 0 } } });
     api.getShoppingSuppliers.mockResolvedValue({ data: { data: [] } });
     api.getMerks.mockResolvedValue({ data: { data: [] } });
-    api.getStockUsageToday.mockResolvedValue({ data: { data: { date: "2026-12-14", totalCost: 0, items: [] } } });
+    api.getStockLastUsed.mockResolvedValue({ data: { data: [] } });
   });
 
   it("counts a bahan baku in Penyesuaian Stok → Stock Opname, the selisih at its value", async () => {
@@ -320,18 +321,14 @@ describe("stock management", () => {
 
     const milk = await findRow("Susu Segar");
     // Four cards above the table: Total Nilai Aset of every bahan baku
-    // (20.488 + 10 × 10.000; Bebas Stok adds none), Terpakai Hari Ini (none
-    // yet), then two "Segera hadir".
+    // (20.488 + 10 × 10.000; Bebas Stok adds none), then three "Segera hadir".
     const summary = screen.getByRole("region", { name: "Ringkasan Bahan Baku" });
     expect(summary.children).toHaveLength(4);
     expect(summary.children[0]).toHaveTextContent(/^Total Nilai AsetRp\s120\.488$/);
-    await waitFor(() => expect(summary.children[1]).toHaveTextContent(/^Terpakai Hari IniRp\s0Belum ada$/));
-    expect(summary.children[1]).toBeDisabled();
-    expect(summary.children[2]).toHaveTextContent(/^Segera hadir$/);
-    expect(summary.children[3]).toHaveTextContent(/^Segera hadir$/);
+    expect(summary.children[1]).toHaveTextContent(/^Segera hadir$/);
     // Merk after Bahan, Satuan after Stok, no Bahan Resep column.
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
-      "Bahan", "Merk", "Kategori", "Stok", "Satuan", "Nilai Asset", "COGS Sekarang", "Minimum", "Status", "Aksi",
+      "Bahan", "Merk", "Kategori", "Stok", "Satuan", "Terakhir Dipakai", "Nilai Asset", "COGS Sekarang", "Minimum", "Status", "Aksi",
     ]);
     await waitFor(() => expect(milk.cells[1]).toHaveTextContent("Greenfields, Ultra"));
     expect(rowOf("Bahan 03").cells[1]).toHaveTextContent(/^Ultra$/);
@@ -346,8 +343,8 @@ describe("stock management", () => {
     // Bebas Stok has no asset value (its Rp 10.000 is not shown).
     expect(rowOf("Air Galon")).not.toHaveTextContent("Rp 10.000");
     // Not a Bahan Resep: no COGS.
-    expect(milk.cells[6]).toHaveTextContent("Rp 26 / ml");
-    expect(rowOf("Air Galon").cells[6]).toHaveTextContent(/^-$/);
+    expect(milk.cells[7]).toHaveTextContent("Rp 26 / ml");
+    expect(rowOf("Air Galon").cells[7]).toHaveTextContent(/^-$/);
     expect(screen.getByText(/^Showing/)).toHaveTextContent("Showing 1 - 10 of 12");
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
 
@@ -365,45 +362,6 @@ describe("stock management", () => {
     expect(screen.getByText("No stock data found")).toBeInTheDocument();
     // The search does not change the total.
     expect(summary.children[0]).toHaveTextContent("Rp 120.488");
-  });
-
-  it("shows today's bahan baku use in Terpakai Hari Ini and opens the top 5", async () => {
-    const used = (stockItemId, name, quantity, unit, cost) => ({ stockItemId, name, quantity, unit, cost });
-    api.getStockUsageToday.mockResolvedValue({
-      data: {
-        data: {
-          date: "2026-12-14",
-          totalCost: 113320,
-          items: [
-            used(1, "Ayam Fillet", 1200, "gr", 48000),
-            used(2, "Beef Slice", 320, "gr", 33920),
-            used(3, "Beras", 1.8, "kg", 23400),
-            used(4, "Bawang Merah", 150, "gr", 6600),
-            used(5, "Basil Thailand", 40, "gr", 1200),
-            used(6, "Garam", 10, "gr", 200),
-          ],
-        },
-      },
-    });
-    renderWithProviders(<StockManagement />, { preloadedState: asAdmin });
-
-    await findRow("Susu Segar");
-    const card = screen.getByRole("button", { name: /^Terpakai Hari Ini/ });
-    await waitFor(() => expect(card).toHaveTextContent("Rp 113.320"));
-    expect(card).toHaveTextContent(/Ayam Fillet, Beef Slice, Beras, Bawang Merah, Basil Thailand$/);
-    expect(card).not.toHaveTextContent("Garam");
-
-    fireEvent.click(card);
-    const dialog = screen.getByRole("dialog", { name: "Terpakai Hari Ini" });
-    expect(within(dialog).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
-      "1Ayam Fillet1.200 grRp 48.000",
-      "2Beef Slice320 grRp 33.920",
-      "3Beras1,8 kgRp 23.400",
-      "4Bawang Merah150 grRp 6.600",
-      "5Basil Thailand40 grRp 1.200",
-    ]);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }));
-    expect(screen.queryByRole("dialog", { name: "Terpakai Hari Ini" })).not.toBeInTheDocument();
   });
 
   it("sums the Nilai Asset of Bahan Resep and Bukan Resep in Total Nilai Aset", async () => {
@@ -440,9 +398,71 @@ describe("stock management", () => {
 
     const chicken = await findRow("Ayam");
     expect(chicken.cells[3]).toHaveTextContent(/^-2\.340$/);
-    expect(chicken.cells[7]).toHaveTextContent(/^1\.500$/);
+    expect(chicken.cells[8]).toHaveTextContent(/^1\.500$/);
     expect(rowOf("Keju").cells[3]).toHaveTextContent(/^2,5$/);
-    expect(rowOf("Keju").cells[7]).toHaveTextContent(/^0,25$/);
+    expect(rowOf("Keju").cells[8]).toHaveTextContent(/^0,25$/);
+  });
+
+  it("shows a bahan baku's Terakhir Dipakai and, from it or the ⋮, its Riwayat Pakai with the stock left each day", async () => {
+    const thisYear = getJakartaDateKey().slice(0, 4);
+    api.getStockLastUsed.mockResolvedValue({
+      data: {
+        data: [
+          { stockItemId: 1, date: `${thisYear}-12-11`, quantity: 400 },
+          { stockItemId: 3, date: "2025-09-04", quantity: 2 },
+        ],
+      },
+    });
+    api.getStockUsageHistory.mockImplementation(async (id) => ({
+      data: {
+        data:
+          id === 1
+            ? {
+                stockItemId: 1,
+                name: "Susu Segar",
+                unit: "ml",
+                stock: 800,
+                isUnlimited: false,
+                history: [
+                  { date: `${thisYear}-12-11`, quantity: 400, cost: 10244, stockAfter: 800 },
+                  { date: `${thisYear}-12-09`, quantity: 1250.5, cost: 32012.5, stockAfter: -2340 },
+                ],
+              }
+            : { stockItemId: id, name: "Bahan 04", unit: "pcs", stock: 10, isUnlimited: false, history: [] },
+      },
+    }));
+    // Cashiers see it too.
+    renderWithProviders(<StockManagement />, { preloadedState: asCashier });
+
+    const milk = await findRow("Susu Segar");
+    await waitFor(() => expect(milk.cells[5]).toHaveTextContent(/^11 Des$/));
+    // Another year shows its year; never used: "-".
+    expect(rowOf("Bahan 03").cells[5]).toHaveTextContent(/^4 Sep 2025$/);
+    expect(rowOf("Bahan 04").cells[5]).toHaveTextContent(/^-$/);
+
+    fireEvent.click(within(milk.cells[5]).getByRole("button", { name: "Riwayat pakai Susu Segar" }));
+    const dialog = await screen.findByRole("dialog", { name: "Riwayat pakai Susu Segar" });
+    expect(api.getStockUsageHistory).toHaveBeenCalledWith(1);
+    await waitFor(() => expect(within(dialog).getAllByRole("row")).toHaveLength(3));
+    expect(within(dialog).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Tanggal",
+      "Terpakai",
+      "Sisa Stok",
+    ]);
+    expect(
+      within(dialog).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent))
+    ).toEqual([
+      [`11 Desember ${thisYear}`, "400 ml", "800 ml"],
+      [`9 Desember ${thisYear}`, "1.250,5 ml", "-2.340 ml"],
+    ]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // The ⋮ opens it too, even for a bahan never used.
+    fireEvent.click(rowAction(rowOf("Bahan 04"), "Riwayat Pakai"));
+    const empty = await screen.findByRole("dialog", { name: "Riwayat pakai Bahan 04" });
+    expect(await within(empty).findByText("Belum pernah dipakai.")).toBeInTheDocument();
+    expect(api.getStockUsageHistory).toHaveBeenCalledWith(4);
   });
 
   it("has no Tambah Stok: a new bahan baku comes from Tambah Belanja", async () => {
@@ -457,7 +477,7 @@ describe("stock management", () => {
 
     const row = await findRow("Susu Segar");
     expect(within(row).queryByRole("button", { name: /Konversi/i })).not.toBeInTheDocument();
-    expect(rowActions(row)).toEqual(["Penyesuaian Stok", "Edit", "Hapus"]);
+    expect(rowActions(row)).toEqual(["Penyesuaian Stok", "Riwayat Pakai", "Edit", "Hapus"]);
   });
 
   // The COGS dialog stays for when Ubah is shown again.
@@ -493,7 +513,7 @@ describe("stock management", () => {
     const { unmount } = renderWithProviders(<StockManagement />, { preloadedState: asAdmin });
 
     // Bebas Stok: nothing to adjust.
-    expect(rowActions(await findRow("Air Galon"))).toEqual(["Edit", "Hapus"]);
+    expect(rowActions(await findRow("Air Galon"))).toEqual(["Riwayat Pakai", "Edit", "Hapus"]);
     fireEvent.click(rowAction(rowOf("Air Galon"), "Hapus"));
     expect(screen.getByText("Hapus bahan?").parentElement).toHaveTextContent("Bahan Air Galon akan dihapus dari daftar stok.");
     fireEvent.click(within(screen.getByText("Hapus bahan?").parentElement).getByRole("button", { name: "Hapus" }));
@@ -505,9 +525,10 @@ describe("stock management", () => {
     expect(screen.queryByRole("button", { name: "Ubah" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tambah Stok" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Hapus" })).not.toBeInTheDocument();
-    // Kasir may only throw bahan away; Bebas Stok has nothing to throw away.
-    expect(rowActions(rowOf("Susu Segar"))).toEqual(["Penyesuaian Stok"]);
-    expect(within(rowOf("Air Galon")).queryByRole("button", { name: /^Aksi / })).not.toBeInTheDocument();
+    // Kasir may only throw bahan away and see its Riwayat Pakai; Bebas Stok
+    // has nothing to throw away.
+    expect(rowActions(rowOf("Susu Segar"))).toEqual(["Penyesuaian Stok", "Riwayat Pakai"]);
+    expect(rowActions(rowOf("Air Galon"))).toEqual(["Riwayat Pakai"]);
   });
 
   it("filters by Bahan Resep, sets it in Edit, and offers only bahan resep to a bahan olahan", async () => {

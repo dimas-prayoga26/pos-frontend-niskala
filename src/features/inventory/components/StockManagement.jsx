@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
 import { useSelector } from "react-redux";
-import { getMerks, getSemiItems, getStockItems, getStockUsageToday } from "../api";
+import { getMerks, getSemiItems, getStockItems, getStockLastUsed } from "../api";
 import usePreparedItemActions from "../hooks/usePreparedItemActions";
 import useStockItemActions from "../hooks/useStockItemActions";
 import useOpnameActions from "../hooks/useOpnameActions";
@@ -17,6 +17,7 @@ import StockCogsDialog from "./stock/StockCogsDialog";
 import StockItemDialog from "./stock/StockItemDialog";
 import StockItemsPanel from "./stock/StockItemsPanel";
 import StockSummaryCards from "./stock/StockSummaryCards";
+import UsageHistoryDialog from "./stock/UsageHistoryDialog";
 import WasteDialog from "./stock/WasteDialog";
 import WastesPanel from "./stock/WastesPanel";
 
@@ -67,6 +68,8 @@ const StockManagement = ({ onRestock, createItem }) => {
   const [newSemiName, setNewSemiName] = useState(createItem?.kind === "semi" ? createItem.name : "");
   const [producingItem, setProducingItem] = useState(null);
   const [historyItem, setHistoryItem] = useState(null);
+  // Riwayat Pakai of a bahan baku.
+  const [usageItem, setUsageItem] = useState(null);
   // { kind: "raw" | "semi", item } in Penyesuaian Stok (Buang or Stock Opname).
   const [wasting, setWasting] = useState(null);
   const showTab = (tab) => {
@@ -125,8 +128,8 @@ const StockManagement = ({ onRestock, createItem }) => {
   });
   // Merk column of Bahan Baku; without it the column shows "-".
   const { data: merksRes } = useQuery({ queryKey: ["shopping-merks"], queryFn: getMerks });
-  // Terpakai Hari Ini card.
-  const { data: usageTodayRes } = useQuery({ queryKey: ["stock-usage-today"], queryFn: getStockUsageToday });
+  // Terakhir Dipakai of each bahan baku.
+  const { data: lastUsedRes } = useQuery({ queryKey: ["stock-usage-last"], queryFn: getStockLastUsed });
   const { data: semiItemsRes, isError: isSemiError } = useQuery({
     queryKey: ["semi-items"],
     queryFn: getSemiItems,
@@ -148,6 +151,7 @@ const StockManagement = ({ onRestock, createItem }) => {
       editingSemiItem ||
       producingItem ||
       historyItem ||
+      usageItem ||
       wasting
   );
 
@@ -223,11 +227,12 @@ const StockManagement = ({ onRestock, createItem }) => {
           onBack={() => setHistoryView(null)}
         />
       )}
-      {activeStockTab === "stock" && !historyView && <StockSummaryCards stockItems={stockItems} usageToday={usageTodayRes?.data?.data} />}
+      {activeStockTab === "stock" && !historyView && <StockSummaryCards stockItems={stockItems} />}
       {activeStockTab === "stock" && !historyView && (
         <StockItemsPanel
           stockItems={stockItems}
           merks={merksRes?.data?.data}
+          lastUsed={lastUsedRes?.data?.data}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           isAdmin={isAdmin}
@@ -236,6 +241,7 @@ const StockManagement = ({ onRestock, createItem }) => {
           onWaste={(item) => setWasting({ kind: "raw", item })}
           onShowWastes={() => setHistoryView("wastes")}
           onShowOpnames={() => setHistoryView("opnames")}
+          onShowUsage={setUsageItem}
           onAdd={isAdmin ? () => setAddingItem({ name: "", recipeOnly: false, returnTo: null }) : undefined}
           onEdit={isAdmin ? setEditingItem : undefined}
         />
@@ -306,6 +312,8 @@ const StockManagement = ({ onRestock, createItem }) => {
           onClose={() => setHistoryItem(null)}
         />
       )}
+
+      {usageItem && <UsageHistoryDialog item={usageItem} onClose={() => setUsageItem(null)} />}
 
       {wasting && (
         <WasteDialog

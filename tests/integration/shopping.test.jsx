@@ -903,6 +903,63 @@ describe("shopping history", () => {
     );
   });
 
+  it("shows a rekap belanja line (no Masuk Stok) as - and edits it without isi, satuan, gramasi or stock preview", async () => {
+    // Recorded as spending only: stockQuantity null, the stock never moved.
+    const rekap = { costTotal: 0, stockAverageCost: 0, stockValueAfter: 0, stockQuantity: null };
+    const berasLine = { ...rekap, id: 98, stockItemId: 9, itemName: "Beras", quantity: 10, unit: "pcs", packSize: 1, packUnit: "kg", unitPrice: 13000, total: 130000, costTotal: 130000, stockUnit: "kg" };
+    // Gramasi not known: 0, no harga satuan.
+    const seladaLine = { ...rekap, id: 99, stockItemId: 10, itemName: "Selada", quantity: 0, unit: "", unitPrice: 10000, total: 10000, costTotal: 10000, stockUnit: "pcs" };
+    api.getPurchaseNotas.mockResolvedValue({
+      data: { data: { notas: [postedNota(11, { subtotal: 140000, shippingCost: 0, discountAmount: 0, discountValue: 0, taxPercent: 0, taxAmount: 0, total: 140000, items: [berasLine, seladaLine] })], total: 1, page: 1 } },
+    });
+    const seladaHistory = (id, quantity) =>
+      history(id, { itemName: "Selada", quantity, unit: "", unitPrice: 10000, total: 10000 * quantity, stockQuantity: null, stockUnit: "pcs" });
+    api.getPurchases.mockResolvedValue({
+      data: { data: { purchases: [], itemGroups: [{ stockItemId: 10, itemName: "Selada", stock: 0, stockUnit: "pcs", averageCost: 0, stockValue: 0, purchaseCount: 2, histories: [seladaHistory(99, 1), seladaHistory(100, 2)], logs: [] }], groupTotal: 1, totalSpending: 30000, total: 1 } },
+    });
+    api.updatePurchaseItem.mockResolvedValue({ data: { success: true } });
+    renderShopping();
+
+    const nota = await screen.findByRole("rowgroup", { name: "Nota #11 Pasar Uji" });
+    expect(Array.from(within(nota).getByText("Selada").closest("tr").cells, (cell) => cell.textContent)).toEqual(["Selada", "0", "-", "Rp 10.000"]);
+    fireEvent.click(within(nota).getByText("Beras").closest("tr"));
+    const struk = await screen.findByRole("dialog");
+    expect(within(struk).getByText("Selada").closest("li")).toHaveTextContent(/Selada.*Rp 10\.0000RiwayatUbahHapus$/);
+    fireEvent.click(within(struk).getByRole("button", { name: "Ubah Beras" }));
+    let editForm = screen.getByText(/^Edit Belanja/).closest("form");
+    expect(within(editForm).queryByLabelText("Masuk stok")).not.toBeInTheDocument();
+    expect(within(editForm).queryByLabelText("Isi per satuan")).not.toBeInTheDocument();
+    expect(within(editForm).getByLabelText("Jumlah")).toHaveValue("10");
+    fireEvent.click(within(editForm).getByRole("button", { name: "Simpan" }));
+    await waitFor(() =>
+      expect(api.updatePurchaseItem.mock.calls[0][0]).toEqual({ id: 98, quantity: 10, unit: "pcs", packSize: null, unitPrice: 13000, total: 130000 })
+    );
+    await waitFor(() => expect(screen.queryByText(/^Edit Belanja/)).not.toBeInTheDocument());
+
+    // A sayur of unknown gramasi saves with no satuan and a gramasi of 0.
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Ubah Selada" }));
+    editForm = screen.getByText(/^Edit Belanja/).closest("form");
+    expect(within(editForm).getByLabelText("Jumlah")).toHaveValue("0");
+    fireEvent.click(within(editForm).getByRole("button", { name: "Simpan" }));
+    await waitFor(() =>
+      expect(api.updatePurchaseItem.mock.calls[1][0]).toEqual({ id: 99, quantity: 0, unit: "", unitPrice: 10000, total: 10000 })
+    );
+    await waitFor(() => expect(screen.queryByText(/^Edit Belanja/)).not.toBeInTheDocument());
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Tutup" }));
+
+    // Per Item: nothing went into stock.
+    fireEvent.click(await screen.findByRole("button", { name: "Per Item" }));
+    const row = (await screen.findByText("2 history")).closest("tr");
+    expect(row.cells[4]).toHaveTextContent(/^3$/);
+    expect(row.cells[5]).toHaveTextContent(/^-$/);
+    fireEvent.click(row);
+    const detail = screen.getByRole("dialog");
+    const table = within(detail).getByRole("columnheader", { name: "Masuk Stok" }).closest("table");
+    const column = Array.from(table.querySelectorAll("th")).findIndex((cell) => cell.textContent === "Masuk Stok");
+    const firstLine = table.querySelector("tbody tr");
+    expect(firstLine.cells[column]).toHaveTextContent(/^-$/);
+  });
+
   it("lets kasir open a nota and its barang without admin actions", async () => {
     api.getPurchaseNotas.mockResolvedValue({ data: { data: { notas: [postedNota(8)], total: 1, page: 1 } } });
     renderShopping(false);

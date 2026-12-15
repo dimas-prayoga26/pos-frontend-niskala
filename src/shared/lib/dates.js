@@ -122,6 +122,22 @@ export const formatDayMonthYear = (value) => {
   });
 };
 
+// "14 Des" for a stored day ("YYYY-MM-DD"), with its year ("14 Des 2025")
+// when that is not this year in Jakarta; read as written, like
+// formatDayMonthYear.
+export const formatDayMonth = (value, now = new Date()) => {
+  const key = String(value ?? "").slice(0, 10);
+
+  if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(key)) return value ? String(value) : "-";
+
+  return new Date(`${key}T00:00:00Z`).toLocaleDateString("id-ID", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+    ...(key.slice(0, 4) !== getJakartaDateKey(now).slice(0, 4) && { year: "numeric" }),
+  });
+};
+
 export const formatDate = (date) => {
   return formatJakartaDate(date);
 };
