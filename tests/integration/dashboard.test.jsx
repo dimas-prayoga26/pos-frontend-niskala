@@ -67,17 +67,17 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     api.getSupplyPurchaseDrafts.mockResolvedValue({ data: { data: [draft(6, "supply")] } });
   });
 
-  it("puts Belanja right after Stok Bahan with the number of draft nota", async () => {
+  it("puts Pengeluaran right after Stok Bahan with the number of draft nota", async () => {
     renderWithProviders(<Dashboard />, { preloadedState: user("Admin") });
     // Member Stamp Card shows once loyalty answered (set up in Pengaturan → API).
     expect(await screen.findByRole("button", { name: "Member Stamp Card" })).toBeInTheDocument();
-    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Belanja", "Menu", "Member Stamp Card", "Rekap", "Pengaturan"]);
-    expect(await screen.findByRole("button", { name: "Belanja 2" })).toBeInTheDocument();
+    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Pengeluaran", "Menu", "Member Stamp Card", "Rekap", "Pengaturan"]);
+    expect(await screen.findByRole("button", { name: "Pengeluaran 2" })).toBeInTheDocument();
     // Nothing to restock: no badge, not a 0.
     expect(screen.getByRole("button", { name: "Stok Bahan" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Belanja 2" }));
-    expect(screen.getByRole("heading", { name: "Belanja" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pengeluaran 2" }));
+    expect(screen.getByRole("heading", { name: "Pengeluaran" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tambah Belanja" })).toBeInTheDocument();
     expect(await screen.findByText("Draft Nota Menunggu Posting (2)")).toBeInTheDocument();
     // The history opens Per Nota.
@@ -138,14 +138,14 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     fireEvent.click(await screen.findByRole("button", { name: "Catat Masak" }));
     fireEvent.click(screen.getByRole("button", { name: "Belanja Bahan Kurang" }));
 
-    expect(screen.getByRole("heading", { name: "Belanja" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pengeluaran" })).toBeInTheDocument();
     const form = screen.getByRole("dialog");
     expect(form).toHaveTextContent("Tambah Belanja");
     expect(form.querySelector('select[aria-label="Cari atau buat barang"]')).toHaveValue("3");
 
-    // Opening Belanja from its menu starts without them.
+    // Opening Pengeluaran from its menu starts without them.
     fireEvent.click(screen.getByRole("button", { name: /^Stok Bahan/ }));
-    fireEvent.click(screen.getByRole("button", { name: /^Belanja/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Pengeluaran/ }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -226,7 +226,7 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     expect(within(card).queryByRole("button", { name: "Riwayat" })).not.toBeInTheDocument();
     expect(api.getLoyaltyProgram).not.toHaveBeenCalled();
     // No loyalty, no Member Stamp Card menu.
-    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Belanja", "Menu", "Rekap", "Pengaturan"]);
+    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Pengeluaran", "Menu", "Rekap", "Pengaturan"]);
     api.getIntegrationStatus.mockResolvedValue({ data: { success: true, data: { loyalty: true } } });
   });
 
@@ -279,8 +279,8 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
   it("shows Belanja, Menu and Member Stamp Card to kasir, who write draft nota", async () => {
     renderWithProviders(<Dashboard />, { preloadedState: user("Cashier") });
     expect(await screen.findByRole("button", { name: "Member Stamp Card" })).toBeInTheDocument();
-    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Belanja", "Menu", "Member Stamp Card", "Rekap"]);
-    fireEvent.click(await screen.findByRole("button", { name: "Belanja 2" }));
+    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Pengeluaran", "Menu", "Member Stamp Card", "Rekap"]);
+    fireEvent.click(await screen.findByRole("button", { name: "Pengeluaran 2" }));
     expect(screen.getByRole("button", { name: "Tambah Belanja" })).toBeInTheDocument();
   });
 });
