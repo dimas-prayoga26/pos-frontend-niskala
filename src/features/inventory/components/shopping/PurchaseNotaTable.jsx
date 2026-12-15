@@ -1,6 +1,6 @@
 import { formatDayMonthYear } from "../../../../shared/lib/dates";
 import { currency, quantityDisplay, signedCurrency } from "../../utils/format";
-import { deletedLineLabel, notaFooterLines, packedQuantityLabel } from "../../utils/shopping";
+import { deletedLineLabel, notaFooterLines, packedQuantityLabel, unitPriceLabel } from "../../utils/shopping";
 
 // The "Per Nota" history, laid out like the nota itself: the toko as a heading
 // (tanggal, nomor, pembuat, catatan, bukti), each barang on its own row
@@ -103,7 +103,7 @@ const PurchaseNotaTable = ({
                   <td className="whitespace-nowrap p-3 text-right">
                     {showUnits ? packedQuantityLabel(item.quantity, item.unit, item.packSize, item.packUnit) : qty(item.quantity, item.unit)}
                   </td>
-                  <td className="whitespace-nowrap p-3 text-right">{currency(item.unitPrice)}</td>
+                  <td className="whitespace-nowrap p-3 text-right">{unitPriceLabel(item)}</td>
                   <td className="whitespace-nowrap p-3 text-right">{currency(item.total)}</td>
                 </tr>
               ))}
@@ -120,7 +120,7 @@ const PurchaseNotaTable = ({
                   <td className="whitespace-nowrap p-3 text-right line-through">
                     {showUnits ? packedQuantityLabel(item.quantity, item.unit, item.packSize, item.packUnit) : qty(item.quantity, item.unit)}
                   </td>
-                  <td className="whitespace-nowrap p-3 text-right line-through">{currency(item.unitPrice)}</td>
+                  <td className="whitespace-nowrap p-3 text-right line-through">{unitPriceLabel(item)}</td>
                   <td className="whitespace-nowrap p-3 text-right line-through">{currency(item.total)}</td>
                 </tr>
               ))}

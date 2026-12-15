@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import ActionMenu from "../../../../shared/ui/ActionMenu";
+import { formatDayMonth } from "../../../../shared/lib/dates";
 import { costDisplay, currency, quantityDisplay } from "../../utils/format";
 import {
   RECIPE_USE_FILTERS,
@@ -16,15 +17,19 @@ const pagerButtonClass =
 
 // "Bahan Baku" tab: searchable, paged stock list. The page resets whenever
 // the tab is reopened or the search changes. Merk: the merk each bahan was
-// bought in (merks from GET /api/shopping/merks). A row's actions sit behind
-// its "⋮": staff adjust a bahan with Penyesuaian Stok (Buang or Stock Opname;
-// not those with Bebas Stok); admins Edit it (Bahan Resep is set there) or
+// bought in (merks from GET /api/shopping/merks). Terakhir Dipakai is its last
+// day of use by sales or Catat Masak (lastUsed, GET /api/stock-item/usage/last);
+// that date and the "⋮" Riwayat Pakai (onShowUsage) open its last 5 days of
+// use. A row's actions sit behind its "⋮": staff adjust a bahan with
+// Penyesuaian Stok (Buang or Stock Opname; not those with Bebas Stok); admins
+// Edit it (Bahan Resep is set there) or
 // Hapus it; "Ubah" only shows when onEditCogs is given. Riwayat Kerugian opens
 // the write-offs and Riwayat Opname the counts. Tambah Bahan (onAdd, admins)
 // adds a bahan without stock.
 const StockItemsPanel = ({
   stockItems,
   merks,
+  lastUsed,
   searchQuery,
   onSearchChange,
   isAdmin,
@@ -33,6 +38,7 @@ const StockItemsPanel = ({
   onWaste,
   onShowWastes,
   onShowOpnames,
+  onShowUsage,
   onAdd,
   onEdit,
 }) => {
@@ -42,6 +48,10 @@ const StockItemsPanel = ({
     const merkNames = getMerkNamesByStockItem(merks);
     return stockItems.map((item) => ({ ...item, merk: merkNames.get(String(item.id || item._id)) || "" }));
   }, [stockItems, merks]);
+  const lastUsedById = useMemo(
+    () => new Map((lastUsed || []).map((entry) => [String(entry.stockItemId), entry.date])),
+    [lastUsed]
+  );
   const filteredItems = useMemo(
     () => filterByRecipeUse(filterStockItems(itemsWithMerk, searchQuery), recipeUse),
     [itemsWithMerk, searchQuery, recipeUse]
@@ -127,6 +137,7 @@ const StockItemsPanel = ({
               <th className="p-3">Kategori</th>
               <th className="p-3 text-center">Stok</th>
               <th className="p-3 text-center">Satuan</th>
+              <th className="p-3 text-center">Terakhir Dipakai</th>
               <th className="p-3 text-right">Nilai Asset</th>
               <th className="p-3 text-right">COGS Sekarang</th>
               <th className="p-3 text-center">Minimum</th>
@@ -151,6 +162,20 @@ const StockItemsPanel = ({
                   </span>
                 </td>
                 <td className="p-4 text-center">{item.unit || "-"}</td>
+                <td className="p-4 text-center">
+                  {lastUsedById.has(String(item.id || item._id)) ? (
+                    <button
+                      type="button"
+                      onClick={() => onShowUsage(item)}
+                      aria-label={`Riwayat pakai ${item.name}`}
+                      className="whitespace-nowrap font-semibold underline-offset-4 hover:underline"
+                    >
+                      {formatDayMonth(lastUsedById.get(String(item.id || item._id)))}
+                    </button>
+                  ) : (
+                    <span className="text-[#ababab]">-</span>
+                  )}
+                </td>
                 <td className="p-4 text-right">
                   <span className="whitespace-nowrap font-semibold">
                     {item.isUnlimited ? "-" : currency(item.stockValue)}
@@ -183,6 +208,7 @@ const StockItemsPanel = ({
                     label={`Aksi ${item.name}`}
                     items={[
                       !item.isUnlimited && { label: "Penyesuaian Stok", onClick: () => onWaste(item) },
+                      { label: "Riwayat Pakai", onClick: () => onShowUsage(item) },
                       isAdmin && onEdit && { label: "Edit", onClick: () => onEdit(item) },
                       isAdmin && onEditCogs && { label: "Ubah", onClick: () => onEditCogs(item) },
                       isAdmin && { label: "Hapus", onClick: () => onDelete(item), danger: true },

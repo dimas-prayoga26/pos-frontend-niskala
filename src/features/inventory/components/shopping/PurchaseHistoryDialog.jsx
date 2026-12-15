@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { formatDayMonthYear } from "../../../../shared/lib/dates";
 import { costDisplay, currency, quantityDisplay } from "../../utils/format";
-import { getLogActionLabel, getLogDetail, packedQuantityLabel } from "../../utils/shopping";
+import { getLogActionLabel, getLogDetail, packedQuantityLabel, unitPriceLabel } from "../../utils/shopping";
 
 const tabClass = (isActive) =>
   `rounded-md px-4 py-2 transition-colors ${
@@ -163,16 +163,21 @@ const PurchaseHistoryDialog = ({
                     <td className="p-2">
                       {showUnits ? packedQuantityLabel(item.quantity, item.unit, item.packSize, item.stockUnit) : qty(item.quantity, item.unit)}
                     </td>
-                    <td className="p-2 text-right">{currency(item.unitPrice)}</td>
+                    <td className="p-2 text-right">{unitPriceLabel(item)}</td>
                     <td className="p-2 text-right">
                       {currency(item.total)}
                       {item.costTotal != null && item.costTotal !== item.total && (
                         <p className="text-xs text-[#ababab]" title="Termasuk bagian ongkir, diskon, dan PPN nota">
-                          Masuk stok: {currency(item.costTotal)}
+                          {item.stockQuantity != null && "Masuk stok: "}
+                          {currency(item.costTotal)}
                         </p>
                       )}
                     </td>
-                    {showStock && <td className="p-2 text-right">{qty(item.stockQuantity, item.stockUnit)}</td>}
+                    {showStock && (
+                      <td className="p-2 text-right">
+                        {item.stockQuantity == null ? "-" : qty(item.stockQuantity, item.stockUnit)}
+                      </td>
+                    )}
                     {withCost && (
                       <td className="p-2 text-right">
                         {cost(item.stockAverageCost, item.stockUnit)}
