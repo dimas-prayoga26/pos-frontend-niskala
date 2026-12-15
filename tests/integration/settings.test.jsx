@@ -91,7 +91,7 @@ describe("settings: sumber pembayaran", () => {
         data: {
           source: sources[0],
           mutations: [
-            { id: 2, date: "2026-10-02", amountIn: 0, amountOut: 15000, balanceAfter: 85000, referenceType: "purchase", note: "Belanja #14 - Toko Beras", userName: "Admin" },
+            { id: 2, date: "2026-10-02", time: "09:15", amountIn: 0, amountOut: 15000, balanceAfter: 85000, referenceType: "purchase", note: "Belanja #14 - Toko Beras", userName: "Admin" },
             { id: 1, date: "2026-10-01", amountIn: 100000, amountOut: 0, balanceAfter: 100000, referenceType: "manual", note: "Modal awal", userName: "Admin" },
           ],
           total: 2,
@@ -107,7 +107,9 @@ describe("settings: sumber pembayaran", () => {
     const dialog = screen.getByRole("dialog", { name: "Riwayat Saldo Kasir (Tunai)" });
 
     const purchaseRow = (await within(dialog).findByText("Belanja #14 - Toko Beras")).closest("tr");
-    expect(purchaseRow).toHaveTextContent("2 Oktober 2026");
+    expect(purchaseRow).toHaveTextContent("2 Oktober 202609:15 WIB");
+    // Only the date is known: no jam.
+    expect(within(dialog).getByText("Modal awal").closest("tr")).not.toHaveTextContent("WIB");
     expect(purchaseRow).toHaveTextContent("Belanja");
     expect(purchaseRow).toHaveTextContent("Rp 15.000");
     expect(purchaseRow).toHaveTextContent("Rp 85.000");

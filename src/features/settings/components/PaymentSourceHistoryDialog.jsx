@@ -91,7 +91,10 @@ const PaymentSourceHistoryDialog = ({ source, onClose }) => {
               <tbody>
                 {mutations.map((mutation) => (
                   <tr key={mutation.id} className="border-t border-[#444]">
-                    <td className="whitespace-nowrap p-2">{formatDayMonthYear(mutation.date)}</td>
+                    <td className="whitespace-nowrap p-2">
+                      {formatDayMonthYear(mutation.date)}
+                      {mutation.time && <p className="text-xs text-[#ababab]">{mutation.time} WIB</p>}
+                    </td>
                     <td className="p-2">
                       {mutation.note || "-"}
                       <p className="text-xs text-[#ababab]">{getMutationLabel(mutation)}</p>
