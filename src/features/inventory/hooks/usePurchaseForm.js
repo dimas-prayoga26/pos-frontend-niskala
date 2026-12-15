@@ -148,19 +148,22 @@ const usePurchaseForm = ({
       })),
     [kind.key, stockItems, supplyItems, extraItems]
   );
-  // Bahan Baku lists only Bahan Resep, plus a bahan already on a line (a
-  // draft). A name typed in still finds any bahan (createItem).
-  const rowItemIds = rows.map((row) => String(row.stockItemId)).join("|");
-  const itemOptions = useMemo(() => {
+  // Every item, flat (to look one up by id).
+  const itemOptions = allItemOptions;
+  // The Nama Barang list. Bahan Baku is picked, never made here (a new bahan
+  // is added in Stok Bahan first): Bahan Resep, then the Bukan Resep ones in
+  // their own group. Lainnya makes a new barang from a typed name (createItem).
+  const itemChoices = useMemo(() => {
     if (kind.key === "supply") return allItemOptions;
-    const onRows = new Set(rowItemIds.split("|"));
-    const hidden = new Set(
-      stockItems
-        .filter((item) => !isRecipeIngredient(item) && !onRows.has(String(item.id)))
-        .map((item) => String(item.id))
+    const notRecipe = new Set(
+      stockItems.filter((item) => !isRecipeIngredient(item)).map((item) => String(item.id))
     );
-    return hidden.size ? allItemOptions.filter((option) => !hidden.has(String(option.id))) : allItemOptions;
-  }, [kind.key, allItemOptions, stockItems, rowItemIds]);
+    if (!notRecipe.size) return allItemOptions;
+    return [
+      ...allItemOptions.filter((option) => !notRecipe.has(String(option.id))),
+      { text: "Bukan Resep", children: allItemOptions.filter((option) => notRecipe.has(String(option.id))) },
+    ];
+  }, [kind.key, allItemOptions, stockItems]);
 
   // Items differ per Jenis Belanja, so switching starts the item lines over;
   // the nota (tanggal, toko, pembayaran, catatan, bukti) stays.
@@ -424,6 +427,7 @@ const usePurchaseForm = ({
     saving,
     supplierOptions,
     itemOptions,
+    itemChoices,
     merkOptions: merk.options,
     merkOptionsFor: (itemId) => merk.optionsFor(kind.key, itemId),
     paymentSourceOptions,
