@@ -54,7 +54,7 @@ const Dashboard = () => {
   const tabs = [
     { key: "metrics", label: "Metrik" },
     { key: "stock", label: "Stok Bahan", badge: lowStockCount },
-    { key: "shopping", label: "Belanja", badge: draftCount },
+    { key: "shopping", label: "Pengeluaran", badge: draftCount },
     { key: "menu", label: "Menu" },
     ...(showMembers ? [{ key: "members", label: "Member Stamp Card" }] : []),
     { key: "recap", label: "Rekap" },
