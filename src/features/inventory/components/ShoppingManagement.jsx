@@ -34,7 +34,7 @@ const toggleClass = (active) =>
 // The one place for belanja (the "Belanja" menu): the "Tambah Belanja" form for both Jenis
 // Belanja (bahan baku, lainnya), the draft nota waiting to be posted, and
 // the searchable history, in tabs Bahan Baku and the kategori of barang
-// Lainnya (Peralatan, Perlengkapan, Promosi, Lain-lain), shown Per Struk (each
+// Lainnya (Peralatan, Perlengkapan, Promosi, Operasional), shown Per Struk (each
 // nota with its barang) or Per Item (one row per item with its latest purchase
 // and COGS, or Harga Rata-rata for Lainnya), both closed by TOTAL PENGELUARAN.
 // Clicking a nota opens its Detail Struk (its lines, where admins change or
