@@ -141,7 +141,7 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     expect(screen.getByRole("heading", { name: "Pengeluaran" })).toBeInTheDocument();
     const form = screen.getByRole("dialog");
     expect(form).toHaveTextContent("Tambah Belanja");
-    expect(form.querySelector('select[aria-label="Cari atau buat barang"]')).toHaveValue("3");
+    expect(form.querySelector('select[aria-label="Pilih bahan baku"]')).toHaveValue("3");
 
     // Opening Pengeluaran from its menu starts without them.
     fireEvent.click(screen.getByRole("button", { name: /^Stok Bahan/ }));

@@ -14,7 +14,7 @@ const CARDS = [
   { key: "perlengkapan", title: "Pengeluaran Perlengkapan (Habis Pakai)", color: "#b58105" },
   { key: "asetPeralatan", title: "Valuasi Aset (Statis/Lifetime)", color: "#7f167f", lifetime: true },
   { key: "promosi", title: "Serapan Budget Promosi", color: "#0f766e" },
-  { key: "lainLain", title: "Biaya Overhead Operasional", color: "#d95f02", note: "Lain-lain" },
+  { key: "lainLain", title: "Biaya Overhead Operasional", color: "#d95f02", note: "Operasional" },
 ];
 const CARD_GAP = 16;
 // Exactly 1 card in view on phones, 2 on tablets (md, 768px) and 4 on

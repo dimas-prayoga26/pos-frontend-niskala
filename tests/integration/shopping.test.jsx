@@ -503,7 +503,7 @@ describe("shopping history", () => {
     expect(unitOptions()).toEqual(["gr", "pcs", "ml"]);
 
     // Picking the bahan sets its stock unit, the only one offered (ml cannot become galon).
-    const item = form.querySelector('select[aria-label="Cari atau buat barang"]');
+    const item = form.querySelector('select[aria-label="Pilih bahan baku"]');
     act(() => {
       $(item).val("9").trigger($.Event("select2:select", { params: { data: { id: "9", text: "Air Isi Ulang" } } }));
     });
@@ -532,7 +532,7 @@ describe("shopping history", () => {
     );
     expect(groupsOf(merk())).toEqual([]);
 
-    const item = form.querySelector('select[aria-label="Cari atau buat barang"]');
+    const item = form.querySelector('select[aria-label="Pilih bahan baku"]');
     act(() => {
       $(item).val("5").trigger($.Event("select2:select", { params: { data: { id: "5", text: "Gula" } } }));
     });
@@ -557,19 +557,29 @@ describe("shopping history", () => {
     );
     const form = await screen.findByRole("dialog");
     expect(form).toHaveTextContent("Tambah Belanja");
-    const items = Array.from(form.querySelectorAll('select[aria-label="Cari atau buat barang"]'));
+    const items = Array.from(form.querySelectorAll('select[aria-label="Pilih bahan baku"]'));
     // A line per bahan, picked, even one that is not a Bahan Resep.
     await waitFor(() => expect(items.map((select) => select.value)).toEqual(["5", "10"]));
     expect(Array.from(form.querySelectorAll('select[aria-label="Satuan"]'), (select) => select.value)).toEqual(["gr", "pcs"]);
   });
 
-  it("lists only Bahan Resep in Tambah Belanja (bahan baku)", async () => {
+  it("only picks a bahan baku in Tambah Belanja: Bahan Resep, then Bukan Resep, no new name", async () => {
     renderWithProviders(
       <ShoppingManagement stockItems={[...stockItems, { id: 10, name: "Aqua Botol", unit: "pcs", isRecipeIngredient: false }]} isAdmin />
     );
     fireEvent.click(await screen.findByRole("button", { name: "Tambah Belanja" }));
-    const item = screen.getByRole("dialog").querySelector('select[aria-label="Cari atau buat barang"]');
-    expect(Array.from(item.options, (option) => option.text).filter(Boolean)).toEqual(["Gula"]);
+    const form = screen.getByRole("dialog");
+    expect(form).not.toHaveTextContent('Pilih "Buat"');
+    const item = form.querySelector('select[aria-label="Pilih bahan baku"]');
+    expect(Array.from(item.options, (option) => option.text).filter(Boolean)).toEqual(["Gula", "Aqua Botol"]);
+    expect(item.querySelector('optgroup[label="Bukan Resep"]')).toHaveTextContent("Aqua Botol");
+
+    // A name not in the list makes nothing: it is added in Stok Bahan first.
+    $(item).select2("open");
+    $(document.querySelector(".select2-search__field")).val("Cabe Rawit").trigger("input");
+    expect(await screen.findByText('Bahan baku "Cabe Rawit" tidak ada. Tambah dulu di Stok Bahan.')).toBeInTheDocument();
+    expect(screen.queryByText(/Buat/)).not.toBeInTheDocument();
+    $(item).select2("close");
   });
 
   it("pays from the first payment source and shows its saldo after the purchase", async () => {
@@ -1269,14 +1279,14 @@ describe("belanja lainnya in the same form", () => {
     const form = screen.getByRole("dialog");
     const kinds = within(form).getByRole("group", { name: "Jenis Belanja" });
     expect(within(kinds).getByRole("button", { name: "Bahan Baku" })).toHaveAttribute("aria-pressed", "true");
-    expect(optionTexts(selectByLabel(form, "Cari atau buat barang"))).toEqual(["Gula"]);
+    expect(optionTexts(selectByLabel(form, "Pilih bahan baku"))).toEqual(["Gula"]);
     fireEvent.change(within(form).getByLabelText("Gramasi"), { target: { value: "5" } });
 
     fireEvent.click(within(kinds).getByRole("button", { name: "Lainnya" }));
     expect(within(kinds).getByRole("button", { name: "Lainnya" })).toHaveAttribute("aria-pressed", "true");
     expect(form).toHaveTextContent("Peralatan, perlengkapan, promosi, dan lain-lain.");
     expect(optionTexts(selectByLabel(form, "Cari atau buat barang lainnya"))).toEqual(["Gas LPG"]);
-    expect(optionTexts(selectByLabel(form, "Kategori barang 1"))).toEqual(["Peralatan", "Perlengkapan", "Promosi", "Lain-lain"]);
+    expect(optionTexts(selectByLabel(form, "Kategori barang 1"))).toEqual(["Peralatan", "Perlengkapan", "Promosi", "Operasional"]);
     // Barang Lainnya are counted per piece: no Satuan.
     expect(within(form).queryAllByLabelText("Satuan")).toHaveLength(0);
     // The item lines start over; the nota stays.
@@ -1293,7 +1303,7 @@ describe("belanja lainnya in the same form", () => {
             {
               stockItemId: 40,
               itemName: "Token Listrik",
-              category: "Lain-lain",
+              category: "Operasional",
               stock: null,
               stockUnit: "pcs",
               purchaseCount: 2,
@@ -1311,7 +1321,7 @@ describe("belanja lainnya in the same form", () => {
       },
     });
     renderBoth();
-    fireEvent.click(within(screen.getByRole("group", { name: "Riwayat jenis belanja" })).getByRole("button", { name: "Lain-lain" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Riwayat jenis belanja" })).getByRole("button", { name: "Operasional" }));
     fireEvent.click(within(screen.getByRole("group", { name: "Tampilan riwayat" })).getByRole("button", { name: "Per Item" }));
 
     const row = (await screen.findByText("Token Listrik")).closest("tr");
@@ -1331,7 +1341,7 @@ describe("belanja lainnya in the same form", () => {
       "Peralatan",
       "Perlengkapan",
       "Promosi",
-      "Lain-lain",
+      "Operasional",
     ]);
     fireEvent.click(within(kinds).getByRole("button", { name: "Perlengkapan" }));
     expect(within(kinds).getByRole("button", { name: "Perlengkapan" })).toHaveAttribute("aria-pressed", "true");
@@ -1428,9 +1438,9 @@ describe("belanja lainnya in the same form", () => {
     expect(dialog).not.toHaveTextContent("pcs");
     fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }));
 
-    fireEvent.click(within(kinds).getByRole("button", { name: "Lain-lain" }));
-    expect(await screen.findByText("Belum ada belanja lain-lain tersimpan.")).toBeInTheDocument();
-    expect(api.getSupplyPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, category: "Lain-lain", ...thisMonth });
+    fireEvent.click(within(kinds).getByRole("button", { name: "Operasional" }));
+    expect(await screen.findByText("Belum ada belanja operasional tersimpan.")).toBeInTheDocument();
+    expect(api.getSupplyPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, category: "Operasional", ...thisMonth });
   });
 
   it("lays a nota out like the paper one: barang, ongkir, and the total under Jumlah", async () => {
@@ -1698,7 +1708,7 @@ describe("ringkasan and draft nota", () => {
     const panel = await screen.findByRole("region", { name: "Draft nota" });
     fireEvent.click(within(panel).getByRole("button", { name: "Periksa & Posting" }));
     const form = screen.getByRole("dialog", { name: "Draft Nota #5" });
-    const item = form.querySelector('select[aria-label="Cari atau buat barang"]');
+    const item = form.querySelector('select[aria-label="Pilih bahan baku"]');
     expect(item).toHaveValue("5");
     expect(Array.from(item.options, (option) => option.text).filter(Boolean)).toEqual(["Gula"]);
   });
@@ -1836,7 +1846,7 @@ describe("period filter and export", () => {
     // The asset value has no period in its title.
     expect(lines("Valuasi Aset (Statis/Lifetime)")).toEqual(["Valuasi Aset (Statis/Lifetime)", "Seumur hidup", "Rp 41.127.038", "75 barang aktif"]);
     expect(card("Serapan Budget Promosi")).toHaveTextContent("Rp 611.020");
-    expect(card("Biaya Overhead Operasional")).toHaveTextContent("Rp 18.585.781Lain-lain · 49 nota");
+    expect(card("Biaya Overhead Operasional")).toHaveTextContent("Rp 18.585.781Operasional · 49 nota");
 
     fireEvent.change(screen.getByLabelText("Periode"), { target: { value: "all" } });
     await waitFor(() => expect(api.getShoppingSummary).toHaveBeenLastCalledWith({}));

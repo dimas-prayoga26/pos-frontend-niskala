@@ -31,6 +31,7 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
     saving,
     supplierOptions,
     itemOptions,
+    itemChoices,
     merkOptionsFor,
     paymentSourceOptions,
     selectedSource,
@@ -52,6 +53,10 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
     submit,
   } = purchaseForm;
   const isSupply = kind.key === "supply";
+  // Bahan Baku is picked only: a name not in the list is added in Stok Bahan.
+  const rawItemNotFound = (term) => ({
+    message: term ? `Bahan baku "${term}" tidak ada. Tambah dulu di Stok Bahan.` : "Belum ada bahan baku.",
+  });
   // Kasir get sources without saldo (balance null).
   const showsBalance = selectedSource && selectedSource.balance != null;
   const balanceAfter = showsBalance ? selectedSource.balance - totals.total : null;
@@ -73,7 +78,7 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
               {editingDraft ? `Draft Nota #${editingDraft.id}` : "Tambah Belanja"}
             </h2>
             <p className="mt-1 text-sm text-[#ababab]">
-              Pilih &quot;Buat&quot; jika nama belum tersedia. Simpan Draft belum mengubah stok dan saldo;
+              {isSupply && <>Pilih &quot;Buat&quot; jika nama barang belum tersedia. </>}Simpan Draft belum mengubah stok dan saldo;
               keduanya berubah saat nota diposting{canPost ? "" : " oleh admin"}.
             </p>
             {editingDraft && (
@@ -201,7 +206,7 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
                     <div>
                       <span className="mb-1 block text-sm">Nama Barang</span>
                       <CreatableSelect2
-                        options={itemOptions}
+                        options={itemChoices}
                         value={row.stockItemId}
                         onSelect={(option) =>
                           updateRow(row.key, {
@@ -209,8 +214,9 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
                             unit: purchaseUnitForStockUnit(option?.unit),
                           })
                         }
-                        onCreate={createItem}
-                        placeholder={isSupply ? "Cari atau buat barang lainnya" : "Cari atau buat barang"}
+                        onCreate={isSupply ? createItem : undefined}
+                        notFound={isSupply ? undefined : rawItemNotFound}
+                        placeholder={isSupply ? "Cari atau buat barang lainnya" : "Pilih bahan baku"}
                         disabled={saving}
                       />
                     </div>
