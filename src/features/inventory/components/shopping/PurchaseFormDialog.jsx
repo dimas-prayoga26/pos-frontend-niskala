@@ -199,7 +199,7 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
                   <div
                     className={`grid gap-3 sm:grid-cols-2 ${
                       isSupply
-                        ? "lg:grid-cols-[minmax(200px,2fr)_minmax(140px,1fr)_minmax(140px,1fr)_minmax(80px,.6fr)_minmax(120px,1fr)_minmax(110px,.9fr)]"
+                        ? "lg:grid-cols-[minmax(200px,2fr)_minmax(140px,1fr)_minmax(80px,.6fr)_minmax(120px,1fr)_minmax(110px,.9fr)]"
                         : "lg:grid-cols-[minmax(200px,2fr)_minmax(140px,1fr)_minmax(80px,.6fr)_minmax(90px,.7fr)_minmax(120px,1fr)_minmax(110px,.9fr)]"
                     }`}
                   >
@@ -220,18 +220,21 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
                         disabled={saving}
                       />
                     </div>
-                    <div>
-                      <span className="mb-1 block text-sm">Merk (opsional)</span>
-                      <CreatableSelect2
-                        options={merkOptionsFor(row.stockItemId)}
-                        value={row.merkId}
-                        onSelect={(option) => updateRow(row.key, { merkId: option?.id || "" })}
-                        onCreate={createMerk}
-                        placeholder="Cari atau buat merk"
-                        label={`Merk barang ${index + 1}`}
-                        disabled={saving}
-                      />
-                    </div>
+                    {/* Barang Lainnya carry no merk. */}
+                    {!isSupply && (
+                      <div>
+                        <span className="mb-1 block text-sm">Merk (opsional)</span>
+                        <CreatableSelect2
+                          options={merkOptionsFor(row.stockItemId)}
+                          value={row.merkId}
+                          onSelect={(option) => updateRow(row.key, { merkId: option?.id || "" })}
+                          onCreate={createMerk}
+                          placeholder="Cari atau buat merk"
+                          label={`Merk barang ${index + 1}`}
+                          disabled={saving}
+                        />
+                      </div>
+                    )}
                     {isSupply && (
                       <div>
                         <span className="mb-1 block text-sm">Kategori</span>
