@@ -479,10 +479,12 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
           stockUnit={editingItem.stockUnit || ""}
           previousStockQuantity={editingItem.stockQuantity}
           spendingOnly={editingItem.stockQuantity === null}
-          merkOptions={editMerk.optionsFor(
-            historyKind.key,
-            editingItem[historyKind.itemIdKey] ?? openGroup?.stockItemId
-          )}
+          // Barang Lainnya carry no merk.
+          merkOptions={
+            historyKind.key === "supply"
+              ? undefined
+              : editMerk.optionsFor(historyKind.key, editingItem[historyKind.itemIdKey] ?? openGroup?.stockItemId)
+          }
           onCreateMerk={editMerk.create}
         />
       )}

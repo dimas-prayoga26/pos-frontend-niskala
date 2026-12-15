@@ -1280,13 +1280,17 @@ describe("belanja lainnya in the same form", () => {
     const kinds = within(form).getByRole("group", { name: "Jenis Belanja" });
     expect(within(kinds).getByRole("button", { name: "Bahan Baku" })).toHaveAttribute("aria-pressed", "true");
     expect(optionTexts(selectByLabel(form, "Pilih bahan baku"))).toEqual(["Gula"]);
+    expect(form.querySelector('select[aria-label="Merk barang 1"]')).not.toBeNull();
     fireEvent.change(within(form).getByLabelText("Gramasi"), { target: { value: "5" } });
 
     fireEvent.click(within(kinds).getByRole("button", { name: "Lainnya" }));
     expect(within(kinds).getByRole("button", { name: "Lainnya" })).toHaveAttribute("aria-pressed", "true");
-    expect(form).toHaveTextContent("Peralatan, perlengkapan, promosi, dan lain-lain.");
+    expect(form).toHaveTextContent("Peralatan, perlengkapan, promosi, dan operasional.");
     expect(optionTexts(selectByLabel(form, "Cari atau buat barang lainnya"))).toEqual(["Gas LPG"]);
     expect(optionTexts(selectByLabel(form, "Kategori barang 1"))).toEqual(["Peralatan", "Perlengkapan", "Promosi", "Operasional"]);
+    // Barang Lainnya carry no merk.
+    expect(form.querySelector('select[aria-label="Merk barang 1"]')).toBeNull();
+    expect(within(form).queryByText("Merk (opsional)")).toBeNull();
     // Barang Lainnya are counted per piece: no Satuan.
     expect(within(form).queryAllByLabelText("Satuan")).toHaveLength(0);
     // The item lines start over; the nota stays.

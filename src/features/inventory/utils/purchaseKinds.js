@@ -57,7 +57,7 @@ export const PURCHASE_KINDS = {
   supply: {
     key: "supply",
     label: "Lainnya",
-    hint: "Peralatan, perlengkapan, promosi, dan lain-lain. Tidak masuk HPP; qty dan nilainya terlihat di riwayat Belanja Lainnya.",
+    hint: "Peralatan, perlengkapan, promosi, dan operasional. Tidak masuk HPP; qty dan nilainya terlihat di riwayat Belanja Lainnya.",
     // Counted per piece: no unit is asked or shown.
     showUnits: false,
     // Never in HPP: the moving average is only the average purchase price
