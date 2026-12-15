@@ -102,8 +102,15 @@ const buildHandlers = (queryClient) => {
     keys.forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }));
 
   return {
-    // stock-usage-*: Terakhir Dipakai and Riwayat Pakai in Stok.
-    "orders:changed": invalidate("orders", "stock-usage-last", "stock-usage-history"),
+    // stock-usage-*: Terakhir Dipakai and Riwayat Pakai in Stok; payment-source*:
+    // a sale's saldo masuk (Uang Tunai / Rek. Penjualan).
+    "orders:changed": invalidate(
+      "orders",
+      "stock-usage-last",
+      "stock-usage-history",
+      "payment-sources",
+      "payment-source-mutations"
+    ),
     "menu:changed": invalidate("categories", "menu-items", "orders"),
     "stock:changed": invalidate(
       "stock-items",
