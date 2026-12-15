@@ -9,8 +9,11 @@ import { enqueueSnackbar } from "notistack";
 import { useSelector } from "react-redux";
 import {
   FiArchive,
+  FiArrowDownLeft,
+  FiArrowUpRight,
   FiBookOpen,
   FiCalendar,
+  FiCreditCard,
   FiDollarSign,
   FiDownload,
   FiGrid,
@@ -27,9 +30,12 @@ import {
   getCategories,
   getMenuItems,
   getOrders,
+  getPaymentSourceSpending,
+  getPaymentSources,
   getRecaps,
   getStockItems,
 } from "../../https";
+import FundSlides from "./FundSlides";
 import {
   formatCurrency,
   getOrderGrossRevenue,
@@ -38,6 +44,7 @@ import {
   getOrderNetRevenue,
   getOrdersHppTotal,
   getOrdersNetRevenueTotal,
+  isCashPayment,
   isCrewOrder,
 } from "../../utils";
 import { getOrdersHppSplit } from "../../features/orders/utils/orderMetrics";
@@ -51,6 +58,22 @@ const jakartaDateFormatter = new Intl.DateTimeFormat("en-CA", {
 });
 
 const toNumber = (value) => Number(value) || 0;
+
+// Sumber Dana counts from this day on, whatever period is picked.
+const FUND_START = "2026-12-01";
+const FUND_START_LABEL = "1 Desember 2026";
+// Which sumber dana an order's money goes to, by the source's name: cash
+// sales to Uang Tunai (Kasir), QRIS and online platforms (after their fee) to
+// Rek. Penjualan. Any other source (Rek. Perusahaan Niskala) gets none yet.
+const fundRoleOf = (sourceName) => {
+  const name = String(sourceName || "").toLowerCase();
+  if (name.includes("tunai") || name.includes("kasir")) return "cash";
+  if (name.includes("penjualan")) return "sales";
+  return null;
+};
+// Rek. Penjualan without its bank: "Rek. Penjualan (Mandiri)" → "Rek. Penjualan".
+const fundLabelOf = (source) =>
+  fundRoleOf(source.name) === "sales" ? source.name.replace(/\s*\([^)]*\)\s*$/, "") : source.name;
 
 const getDateKey = (value = new Date()) => {
   if (!value) return "";
@@ -216,19 +239,39 @@ const MetricCard = ({ item, className = "" }) => {
             )}
           </div>
         </div>
-        <span className="shrink-0 rounded-md bg-[#1f1f1f] px-2 py-1 text-xs font-bold text-[#ababab]">
-          {item.badge}
-        </span>
+        {item.action ? (
+          <button
+            type="button"
+            onClick={item.action.onClick}
+            disabled={!item.action.onClick}
+            title={item.action.onClick ? item.action.label : "Segera hadir"}
+            aria-label={item.action.label}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#a79981]/70 text-[#a79981] transition hover:bg-[#a79981] hover:text-[#101010] disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#a79981]"
+          >
+            <FiPlus className="text-base" />
+          </button>
+        ) : (
+          <span className="shrink-0 rounded-md bg-[#1f1f1f] px-2 py-1 text-xs font-bold text-[#ababab]">
+            {item.badge}
+          </span>
+        )}
       </div>
-      <p className="mt-4 text-2xl font-bold text-[#f5f5f5]">
-        {item.value}
-      </p>
+      {item.content ?? (
+        <p className="mt-4 text-2xl font-bold text-[#f5f5f5]">
+          {item.value}
+        </p>
+      )}
     </div>
   );
 };
 
-const MetricCardSlider = ({ items }) => (
-  <div className="mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 scrollbar-hide sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0 xl:grid-cols-4">
+// columns: "three" for a row of three cards (Sumber Dana), else up to four.
+const MetricCardSlider = ({ items, columns }) => (
+  <div
+    className={`mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 scrollbar-hide sm:grid sm:overflow-visible sm:pb-0 ${
+      columns === "three" ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4"
+    }`}
+  >
     {items.map((item) => (
       <MetricCard
         key={item.title}
@@ -358,6 +401,21 @@ const Metrics = () => {
     queryFn: getStockItems,
     placeholderData: keepPreviousData,
   });
+
+  // Sumber Dana (admins): the active sources, one slide each in Total Dana.
+  const { data: paymentSourcesRes, isLoading: isPaymentSourcesLoading } = useQuery({
+    queryKey: ["payment-sources", "active"],
+    queryFn: () => getPaymentSources(),
+    enabled: isAdmin,
+  });
+  const paymentSources = paymentSourcesRes?.data?.data || [];
+  // Dana Keluar: belanja per source since FUND_START.
+  const { data: spendingRes, isLoading: isSpendingLoading } = useQuery({
+    queryKey: ["payment-source-spending", FUND_START],
+    queryFn: () => getPaymentSourceSpending(FUND_START),
+    enabled: isAdmin,
+  });
+  const spending = spendingRes?.data?.data || [];
 
   // Daily recaps feed the Tambah Kas picker.
   const { data: dailyRecapsRes, isError: isDailyRecapsError } = useQuery({
@@ -533,6 +591,66 @@ const Metrics = () => {
       badge: activePeriod.badge,
       description: "Sudah dipotong biaya platform.",
       icon: FiMonitor,
+    },
+  ];
+
+  // Sumber Dana (admins), since FUND_START: Dana Masuk is the sales (net of
+  // the QRIS fee and the platform's cut, as Total Penjualan; Konsumsi Crew
+  // brings nothing), cash to the kasir and the rest to Rek. Penjualan; Dana
+  // Keluar the belanja paid from each source; Total Dana masuk minus keluar.
+  // Each card slides through all sources, then each one. The "+" actions are
+  // not wired yet (Segera hadir).
+  const fundIncome = orders.reduce(
+    (income, order) => {
+      if (isCrewOrder(order) || getDateKey(order.orderDate) < FUND_START) return income;
+      const role = order.orderType !== "Online" && isCashPayment(order.paymentMethod) ? "cash" : "sales";
+      income[role] += getOrderNetRevenue(order);
+      return income;
+    },
+    { cash: 0, sales: 0 }
+  );
+  const spendingBySource = new Map(spending.map((row) => [String(row.paymentSourceId), toNumber(row.total)]));
+  const fundRows = paymentSources.map((source) => {
+    const role = fundRoleOf(source.name);
+    const incoming = role ? fundIncome[role] : 0;
+    const outgoing = spendingBySource.get(String(source.id)) || 0;
+    return { key: source.id, label: fundLabelOf(source), incoming, outgoing, total: incoming - outgoing };
+  });
+  const isFundLoading = isPaymentSourcesLoading || isSpendingLoading || isOrdersLoading;
+  const fundSlides = (field) => [
+    {
+      key: "all",
+      label: "Semua sumber dana",
+      value: isFundLoading ? "..." : formatCurrency(fundRows.reduce((sum, row) => sum + row[field], 0)),
+    },
+    ...fundRows.map((row) => ({
+      key: row.key,
+      label: row.label,
+      value: isFundLoading ? "..." : formatCurrency(row[field]),
+    })),
+  ];
+  const fundMetrics = [
+    {
+      title: "Total Dana",
+      description: `Dana masuk dikurangi dana keluar sejak ${FUND_START_LABEL}.`,
+      icon: FiCreditCard,
+      action: { label: "Tambah sumber dana" },
+      content: <FundSlides label="Sumber dana" slides={fundSlides("total")} />,
+    },
+    {
+      title: "Dana Masuk",
+      description:
+        "Penjualan: tunai ke Uang Tunai (Kasir); QRIS (dipotong 0,7% di atas Rp100.000) dan platform online (dipotong biaya platform) ke Rek. Penjualan.",
+      icon: FiArrowDownLeft,
+      action: { label: "Tambah dana masuk" },
+      content: <FundSlides label="Dana masuk per sumber" slides={fundSlides("incoming")} />,
+    },
+    {
+      title: "Dana Keluar",
+      description: "Belanja yang sudah diposting, dari sumber dana yang membayarnya.",
+      icon: FiArrowUpRight,
+      action: { label: "Tambah dana keluar" },
+      content: <FundSlides label="Dana keluar per sumber" slides={fundSlides("outgoing")} />,
     },
   ];
 
@@ -954,7 +1072,17 @@ const Metrics = () => {
         </div>
       </div>
 
-      <div className="mt-8">
+      {isAdmin && (
+        <section className="mt-8" aria-label="Sumber Dana">
+          <div>
+            <h2 className="font-semibold text-[#f5f5f5] text-xl">Sumber Dana</h2>
+            <p className="text-sm text-[#ababab]">Dana masuk dan keluar sejak {FUND_START_LABEL}.</p>
+          </div>
+          <MetricCardSlider items={fundMetrics} columns="three" />
+        </section>
+      )}
+
+      <div className={isAdmin ? "mt-12" : "mt-8"}>
         <div>
           <h2 className="font-semibold text-[#f5f5f5] text-xl">Penjualan</h2>
           <p className="text-sm text-[#ababab]">

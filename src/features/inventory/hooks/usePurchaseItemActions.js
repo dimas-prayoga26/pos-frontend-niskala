@@ -56,8 +56,10 @@ const usePurchaseItemActions = (kind = PURCHASE_KINDS.raw, { merkPayloadOf } = {
   // total; a unit the stock unit cannot come from (10 pcs of minyak in ml, 1
   // dus of Aqua) also takes its isi. A line with an isi on a unit that needs
   // none (10 ml isi 1.000 ml) opens as what it put into stock (10.000 ml).
+  // A spending-only line (rekap belanja, no stock quantity) opens as written.
   const startEdit = (item) => {
-    const keepsIsi = kind.showUnits && item.packSize != null && needsIsi(item.unit, item.stockUnit);
+    const keepsIsi =
+      kind.showUnits && item.stockQuantity !== null && item.packSize != null && needsIsi(item.unit, item.stockUnit);
     const opensAsStock = kind.showUnits && item.packSize != null && !keepsIsi && Number(item.stockQuantity) > 0;
     setEditingItem(item);
     setEditForm({
@@ -73,11 +75,15 @@ const usePurchaseItemActions = (kind = PURCHASE_KINDS.raw, { merkPayloadOf } = {
     event.preventDefault();
     const quantity = parseShoppingQuantity(editForm.quantity);
 
+    // A spending-only line may keep no satuan and a gramasi of 0 (a sayur of
+    // unknown gramasi).
+    const spendingOnly = editingItem?.stockQuantity === null;
     if (
       !editingItem ||
       !Number.isFinite(quantity) ||
-      quantity <= 0 ||
-      !editForm.unit ||
+      quantity < 0 ||
+      (quantity === 0 && !spendingOnly) ||
+      (!editForm.unit && !spendingOnly) ||
       editForm.unitPrice === ""
     ) {
       enqueueSnackbar("Lengkapi gramasi, satuan, dan harga total.", {
@@ -86,7 +92,7 @@ const usePurchaseItemActions = (kind = PURCHASE_KINDS.raw, { merkPayloadOf } = {
       return;
     }
 
-    const withIsi = kind.showUnits && needsIsi(editForm.unit, editingItem.stockUnit);
+    const withIsi = kind.showUnits && !spendingOnly && needsIsi(editForm.unit, editingItem.stockUnit);
     const packSize = withIsi ? parseShoppingQuantity(editForm.packSize) : null;
     if (withIsi && !(packSize > 0)) {
       enqueueSnackbar(`Isi 1 ${editForm.unit} wajib diisi, mis. 1000.`, { variant: "error" });

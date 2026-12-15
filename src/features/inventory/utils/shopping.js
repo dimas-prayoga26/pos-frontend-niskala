@@ -128,6 +128,11 @@ export const editUnitOptionsFor = (stockUnit, currentUnit = "") => {
   return editUnitOptionsCache.get(options);
 };
 
+// Harga satuan of a saved line; none for a gramasi of 0 (a rekap belanja
+// sayur whose gramasi is not known).
+export const hasUnitPrice = (item) => Number(item.quantity) > 0;
+export const unitPriceLabel = (item) => (hasUnitPrice(item) ? currency(item.unitPrice) : "-");
+
 // A row's "unitPrice" field holds the line total typed by the user.
 export const lineTotal = (row) => Math.round(Number(row.unitPrice || 0) * 100) / 100;
 

@@ -196,6 +196,9 @@ export const deleteSupplyPurchaseAttachment = (attachmentId) =>
 export const getPaymentSources = (params = {}) =>
   axiosWrapper.get("/api/payment-source", { params });
 export const addPaymentSource = (data) => axiosWrapper.post("/api/payment-source", data);
+// Belanja paid from each source since `from` (YYYY-MM-DD): Dana Keluar (admin only).
+export const getPaymentSourceSpending = (from) =>
+  axiosWrapper.get("/api/payment-source/spending", { params: { from } });
 export const updatePaymentSource = ({ id, ...data }) =>
   axiosWrapper.put(`/api/payment-source/${id}`, data);
 export const getPaymentSourceMutations = ({ id, page = 1 }) =>
@@ -206,8 +209,10 @@ export const addStockItem = (data) => axiosWrapper.post("/api/stock-item/", data
 export const getStockItems = () => axiosWrapper.get("/api/stock-item");
 // Per bahan baku, the menus and bahan olahan whose recipe uses it.
 export const getStockItemUsage = () => axiosWrapper.get("/api/stock-item/usage");
-// Terpakai Hari Ini: rupiah and quantity of bahan baku today's sales and cooking used.
-export const getStockUsageToday = () => axiosWrapper.get("/api/stock-item/usage/today");
+// Terakhir Dipakai: per bahan baku, its last day of use and what it used then.
+export const getStockLastUsed = () => axiosWrapper.get("/api/stock-item/usage/last");
+// Riwayat Pakai: a bahan baku's last 5 days of use with the stock left each day.
+export const getStockUsageHistory = (stockItemId) => axiosWrapper.get(`/api/stock-item/${stockItemId}/usage-history`);
 export const updateStockItem = ({ stockItemId, ...stockItemData }) =>
   axiosWrapper.put(`/api/stock-item/${stockItemId}`, stockItemData);
 export const updateStockCogs = ({ stockItemId, ...data }) =>

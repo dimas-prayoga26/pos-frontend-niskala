@@ -66,9 +66,15 @@ const PurchaseHistoryTable = ({
             if (!item) return null;
             const { kemasan } = group;
             const quantity = group.histories.reduce((total, history) => round(total + Number(history.quantity || 0)), 0);
-            const stocked = sumPerUnit(group.histories, (history) => history.stockQuantity, (history) => history.stockUnit)
-              .map((sum) => qty(sum.quantity, sum.stockUnit))
-              .join(" + ");
+            // Spending-only lines (rekap belanja, no stock quantity) put nothing into stock.
+            const stocked =
+              sumPerUnit(
+                group.histories.filter((history) => history.stockQuantity != null),
+                (history) => history.stockQuantity,
+                (history) => history.stockUnit
+              )
+                .map((sum) => qty(sum.quantity, sum.stockUnit))
+                .join(" + ");
             // A kemasan in its own unit; kg and gr of the same barang in the stock unit.
             const bought = !showUnits
               ? qty(quantity)
@@ -76,7 +82,11 @@ const PurchaseHistoryTable = ({
                 ? packedQuantityLabel(quantity, kemasan.unit, kemasan.packSize, kemasan.packUnit)
                 : new Set(group.histories.map((history) => history.unit)).size === 1
                   ? qty(quantity, item.unit)
-                  : stocked;
+                  : group.histories.some((history) => history.stockQuantity == null)
+                    ? sumPerUnit(group.histories, (history) => history.quantity, (history) => history.unit)
+                      .map((sum) => qty(sum.quantity, sum.unit))
+                      .join(" + ")
+                    : stocked;
             const spent = group.histories.reduce((total, history) => total + Number(history.total || 0), 0);
             const merks = listOf(group.histories.map((history) => history.merkName));
 
@@ -118,7 +128,7 @@ const PurchaseHistoryTable = ({
                 <td className="p-3">{merks || <span className="text-[#ababab]">-</span>}</td>
                 <td className="p-3">{bought}</td>
                 <td className="p-3 text-right">
-                  {hasStock(group) ? stocked : <span className="text-[#ababab]">-</span>}
+                  {hasStock(group) && stocked ? stocked : <span className="text-[#ababab]">-</span>}
                 </td>
                 <td className="p-3 text-right">
                   {hasCost(group) ? (

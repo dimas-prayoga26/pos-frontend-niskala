@@ -13,7 +13,9 @@ const pricePerUnit = (total, quantity) =>
 // "Masuk stok" shows what the line puts into stock, and what it was, so a
 // wrong gramasi or isi is seen before saving. gr or ml for a bahan counted in
 // pcs moves its satuan stok there, 1 pcs = what this line weighs. With
-// merkOptions the line's merk can be changed or created too.
+// merkOptions the line's merk can be changed or created too. A spending-only
+// line (rekap belanja) never touches the stock: no isi, no Masuk stok, and
+// its satuan may stay empty.
 const PurchaseItemEditDialog = ({
   itemName,
   form,
@@ -22,11 +24,13 @@ const PurchaseItemEditDialog = ({
   onClose,
   isSaving,
   showUnits = true,
-  stockUnit = "",
+  stockUnit: lineStockUnit = "",
   previousStockQuantity,
+  spendingOnly = false,
   merkOptions,
   onCreateMerk,
 }) => {
+  const stockUnit = spendingOnly ? "" : lineStockUnit;
   const quantity = parseShoppingQuantity(form.quantity);
   const switching = showUnits && switchesStockUnit(form.unit, stockUnit);
   const resultUnit = switching ? measuredBaseUnit(form.unit) : stockUnit || form.unit;
@@ -80,7 +84,9 @@ const PurchaseItemEditDialog = ({
         )}
         <div className={`grid gap-3 ${showUnits && !withIsi ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           <label>
-            <span className="mb-1 block text-sm">{!showUnits ? "Qty" : withIsi ? "Jumlah" : "Gramasi"}</span>
+            <span className="mb-1 block text-sm">
+              {!showUnits ? "Qty" : withIsi || spendingOnly ? "Jumlah" : "Gramasi"}
+            </span>
             <input
               value={form.quantity}
               onChange={(event) => onChange({ quantity: event.target.value })}
@@ -130,7 +136,7 @@ const PurchaseItemEditDialog = ({
           </label>
         </div>
 
-        {showUnits && (
+        {showUnits && !spendingOnly && (
           <div aria-label="Masuk stok" className="mt-4 rounded-lg bg-[#262626] p-3 text-sm">
             {stockQuantity == null ? (
               <p className="text-yellow-200">

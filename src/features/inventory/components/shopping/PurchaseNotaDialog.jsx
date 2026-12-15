@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { formatDayMonthYear } from "../../../../shared/lib/dates";
 import { currency, quantityDisplay, signedCurrency } from "../../utils/format";
-import { deletedLineLabel, notaFooterLines, packedQuantityLabel } from "../../utils/shopping";
+import { deletedLineLabel, hasUnitPrice, notaFooterLines, packedQuantityLabel } from "../../utils/shopping";
 
 const linkClass = "text-xs font-semibold hover:underline disabled:opacity-50";
 
@@ -71,7 +71,8 @@ const PurchaseNotaDialog = ({
                   <span className="whitespace-nowrap font-semibold">{currency(item.total)}</span>
                 </div>
                 <p className="text-xs text-[#ababab]">
-                  {quantityOf(item)} × {currency(item.unitPrice)}
+                  {quantityOf(item)}
+                  {hasUnitPrice(item) && ` × ${currency(item.unitPrice)}`}
                 </p>
                 <div className="mt-1 flex gap-3">
                   <button
@@ -114,7 +115,8 @@ const PurchaseNotaDialog = ({
                 </div>
                 <p className="text-xs">
                   <span className="line-through">
-                    {quantityOf(item)} × {currency(item.unitPrice)}
+                    {quantityOf(item)}
+                    {hasUnitPrice(item) && ` × ${currency(item.unitPrice)}`}
                   </span>
                   <span className="ml-2 text-red-300">{deletedLineLabel(item)}</span>
                 </p>
