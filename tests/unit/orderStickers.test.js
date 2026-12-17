@@ -128,6 +128,14 @@ describe("Stiker print document", () => {
     expect(buildStickerPrintHtml(stickers, { preview: true })).toContain("@media screen");
   });
 
+  it("says (Tidak ada catatan) on a sticker without catatan", () => {
+    expect(buildStickerPrintHtml(stickers)).toContain('<div class="note">* tanpa &lt;es&gt;</div>');
+    const plain = buildOrderStickers(order({ items: [line(11, "Es Kopi Susu", 1)] }), menuItems);
+    const html = buildStickerPrintHtml(plain);
+    expect(html).toContain('<div class="note">(Tidak ada catatan)</div>');
+    expect(html).not.toContain("* (Tidak ada catatan)");
+  });
+
   it("prints on a label roll of any size typed in, its letters grown with it", () => {
     const size = getStickerSize("label-40x30");
     expect(size).toMatchObject({ width: 40, height: 30, custom: true, label: "40 × 30 mm" });
