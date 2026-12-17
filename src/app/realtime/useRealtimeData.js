@@ -111,9 +111,13 @@ const buildHandlers = (queryClient) => {
       "payment-sources",
       "payment-source-mutations"
     ),
-    "menu:changed": invalidate("categories", "menu-items", "orders"),
+    // stock-item-usage, semi-item-usage: the menus each bahan baku and bahan
+    // olahan is in (its ⓘ in Stok).
+    "menu:changed": invalidate("categories", "menu-items", "orders", "stock-item-usage", "semi-item-usage"),
     "stock:changed": invalidate(
       "stock-items",
+      "stock-item-usage",
+      "semi-item-usage",
       "stock-usage-last",
       "stock-usage-history",
       "semi-items",

@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { enqueueSnackbar } from "notistack";
 import CreatableSelect2 from "../../../../shared/ui/CreatableSelect2";
 import { toPreparedPayload } from "../../utils/preparedItems";
-import { isRecipeIngredient } from "../../utils/stockItems";
 
 const inputClass =
   "w-full min-w-0 rounded-lg border border-[#555] bg-[#1f1f1f] px-3 py-2 text-[#f5f5f5] outline-none focus:border-[#d6c7ae]";
@@ -54,8 +53,7 @@ const PreparedItemDialog = ({
   isSaving,
 }) => {
   const [form, setForm] = useState(() => initialForm || { ...toForm(item), ...(!item && { name: initialName }) });
-  const recipeOptions = rawItems.filter(isRecipeIngredient);
-  // Per row: the bahan resep not picked in another row (a bahan is picked
+  // Per row: the bahan baku not picked in another row (a bahan is picked
   // once), plus the row's own bahan.
   const componentIds = form.components.map((component) => component.stockItemId).join("|");
   const optionsByRow = useMemo(() => {
@@ -67,20 +65,17 @@ const PreparedItemDialog = ({
         ...rawItems
           .filter((rawItem) => {
             const id = rawItemId(rawItem);
-            return id === ownId || (isRecipeIngredient(rawItem) && !takenIds.has(id));
+            return id === ownId || !takenIds.has(id);
           })
           .map((rawItem) => ({ id: rawItemId(rawItem), text: rawItem.name })),
       ];
     });
   }, [rawItems, componentIds]);
-  // What the search of a row did not find: a bahan picked in another row or
-  // not a Bahan Resep, or a bahan baku that does not exist yet.
+  // What the search of a row did not find: a bahan picked in another row, or a
+  // bahan baku that does not exist yet.
   const notFoundFor = (index) => (term) => {
     const key = term.toLowerCase();
     const existing = key && rawItems.find((rawItem) => String(rawItem.name).trim().toLowerCase() === key);
-    if (existing && !isRecipeIngredient(existing)) {
-      return { message: `${existing.name} bukan Bahan Resep. Ubah di tab Bahan Baku → Edit.` };
-    }
     if (existing) return { message: `${existing.name} sudah dipilih.` };
     return {
       message: key ? `Bahan baku "${term}" tidak ada.` : "Belum ada bahan baku.",
@@ -135,12 +130,6 @@ const PreparedItemDialog = ({
 
         <div className={sectionClass}>
           <SectionTitle>Bahan baku</SectionTitle>
-
-          {recipeOptions.length === 0 && (
-            <p className="mb-2 rounded-md bg-[#4a452e] px-3 py-2 text-xs text-yellow-200">
-              Belum ada bahan baku yang ditandai Bahan Resep. Ubah di tab Bahan Baku → Edit.
-            </p>
-          )}
 
           <div className="space-y-2">
             {form.components.map((component, index) => {

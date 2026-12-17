@@ -27,8 +27,7 @@ const listOf = (values) => {
 // Harga Rata-rata for Lainnya). Jumlah is the last column, so TOTAL
 // PENGELUARAN closes the table right under it: what every purchase of the tab, period and search cost (with its
 // share of ongkir/diskon/PPN), on all pages (itemCount items). hasStock false
-// (barang Lainnya that are spent): no Masuk Stok or harga rata-rata; hasCost
-// false (also a bahan baku that is not a Bahan Resep): no COGS on its row.
+// (barang Lainnya that are spent): no Masuk Stok or harga rata-rata.
 const PurchaseHistoryTable = ({
   itemGroups,
   itemCount = itemGroups.length,
@@ -38,7 +37,6 @@ const PurchaseHistoryTable = ({
   showUnits = true,
   costLabel = "COGS",
   hasStock = () => true,
-  hasCost = () => true,
 }) => {
   // Barang Lainnya (showUnits false) are counted per piece.
   const qty = (value, unit) => quantityDisplay(value, showUnits ? unit : "");
@@ -131,7 +129,7 @@ const PurchaseHistoryTable = ({
                   {hasStock(group) && stocked ? stocked : <span className="text-[#ababab]">-</span>}
                 </td>
                 <td className="p-3 text-right">
-                  {hasCost(group) ? (
+                  {hasStock(group) ? (
                     <>
                       {cost(item.stockAverageCost, item.stockUnit)}
                       <p className="text-xs text-[#ababab]">Nilai: {currency(item.stockValueAfter)}</p>

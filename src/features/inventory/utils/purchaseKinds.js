@@ -26,16 +26,26 @@ export const SUPPLY_CATEGORIES = ["Peralatan", "Perlengkapan", "Promosi", "Opera
 // The only barang Lainnya kept as an asset (Valuasi Aset); the others (wifi,
 // promosi, ...) are spent, so they show no stok or nilai asset.
 export const ASSET_CATEGORY = "Peralatan";
-export const SUPPLY_CATEGORY_OPTIONS = SUPPLY_CATEGORIES.map((name) => ({ id: name, text: name }));
+// Kategori of a line in Tambah Belanja: bahan baku, or one of the kategori
+// Lainnya. It decides where the line is recorded (PURCHASE_KINDS).
+export const RAW_CATEGORY = "Bahan Baku";
+export const PURCHASE_CATEGORIES = [RAW_CATEGORY, ...SUPPLY_CATEGORIES];
+export const kindKeyOfCategory = (category) => (category === RAW_CATEGORY ? "raw" : "supply");
+const toOption = (name) => ({ id: name, text: name });
+export const CATEGORY_OPTIONS = {
+  all: PURCHASE_CATEGORIES.map(toOption),
+  raw: [toOption(RAW_CATEGORY)],
+  supply: SUPPLY_CATEGORIES.map(toOption),
+};
 
-// Jenis Belanja. Both are made from the same "Tambah Belanja" form
-// and share the nota (tanggal, toko, sumber pembayaran, bukti nota); they
-// differ in where the items are stocked and which endpoints record them.
+// The two kinds of nota. Both are made from the same "Tambah Belanja" form,
+// where the Kategori of each line picks one, and share the nota (tanggal, toko,
+// sumber pembayaran, bukti nota); they differ in where the items are stocked
+// and which endpoints record them.
 export const PURCHASE_KINDS = {
   raw: {
     key: "raw",
-    label: "Bahan Baku",
-    hint: "Masuk Stok → Bahan Baku, dipakai resep menu dan HPP.",
+    label: RAW_CATEGORY,
     // Bahan baku are bought in gr, ml, pcs, ... and converted to their stock unit.
     showUnits: true,
     // The moving average cost per stock unit: it is the COGS (HPP) of menus.
@@ -57,7 +67,6 @@ export const PURCHASE_KINDS = {
   supply: {
     key: "supply",
     label: "Lainnya",
-    hint: "Peralatan, perlengkapan, promosi, dan operasional. Tidak masuk HPP; qty dan nilainya terlihat di riwayat Belanja Lainnya.",
     // Counted per piece: no unit is asked or shown.
     showUnits: false,
     // Never in HPP: the moving average is only the average purchase price
@@ -78,7 +87,6 @@ export const PURCHASE_KINDS = {
     deleteAttachment: deleteSupplyPurchaseAttachment,
   },
 };
-export const PURCHASE_KIND_LIST = [PURCHASE_KINDS.raw, PURCHASE_KINDS.supply];
 
 // Tabs of the Belanja history: bahan baku, then barang Lainnya per kategori.
 export const HISTORY_TABS = [

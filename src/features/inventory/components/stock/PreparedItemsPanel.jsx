@@ -2,6 +2,7 @@ import { formatDateAndTime } from "../../../../shared/lib/dates";
 import { costDisplay, currency, quantityDisplay } from "../../utils/format";
 import { describeBahan } from "../../utils/preparedItems";
 import { STOCK_STATUS_CLASS_NAMES } from "../../utils/stockItems";
+import UsageInfo from "./UsageInfo";
 
 const linkClass = "font-semibold text-[#d6c7ae] hover:text-[#f5f5f5]";
 
@@ -9,9 +10,11 @@ const linkClass = "font-semibold text-[#d6c7ae] hover:text-[#f5f5f5]";
 // from "Catat Masak"; selling a menu uses them like any stock item. Each row keeps
 // the daily actions (Catat Masak, Penyesuaian Stok: Buang or Stock Opname)
 // apart from the rarer ones. Riwayat Kerugian opens the thrown-away portions
-// (WastesPanel), Riwayat Opname the counts (OpnamesPanel).
+// (WastesPanel), Riwayat Opname the counts (OpnamesPanel). The ⓘ by a name lists
+// the menus it is in (usage, GET /api/stock-item/semi/usage).
 const PreparedItemsPanel = ({
   preparedItems,
+  usage,
   isAdmin,
   onAdd,
   onEdit,
@@ -81,19 +84,24 @@ const PreparedItemsPanel = ({
             return (
               <tr key={item.id || item._id} className="border-b border-gray-600 align-top hover:bg-[#2a2a2a]">
                 <td className="p-4">
-                  <p className="font-semibold">
-                    {item.name}
+                  <div className="flex items-center gap-1.5 font-semibold">
+                    <p>{item.name}</p>
+                    <UsageInfo
+                      name={item.name}
+                      usage={usage?.find((entry) => String(entry.semiItemId) === String(item.id || item._id))}
+                      isLoading={!usage}
+                    />
                     <span
                       title={
                         item.resetDaily
                           ? "Sisa porsi dibuang saat hari ditutup (otomatis pukul 00.00, atau saat Rekap Harian disimpan)"
                           : "Sisa porsi tetap jadi stok hari berikutnya"
                       }
-                      className="ml-2 rounded-md bg-[#333] px-2 py-0.5 text-xs font-semibold text-[#d6c7ae]"
+                      className="ml-0.5 rounded-md bg-[#333] px-2 py-0.5 text-xs font-semibold text-[#d6c7ae]"
                     >
                       {item.resetDaily ? "Harian" : "Tahan lama"}
                     </span>
-                  </p>
+                  </div>
                   <p className="mt-1 text-xs text-[#ababab]">
                     Bahan: {describeBahan(item.components) || "-"}
                   </p>

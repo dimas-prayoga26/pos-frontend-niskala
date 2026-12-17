@@ -117,7 +117,7 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
   });
 
   it("goes from a Catat Masak short of bahan baku to Tambah Belanja with them picked", async () => {
-    const beras = { id: 3, name: "Beras", unit: "gr", stock: 0, averageCost: 13, isRecipeIngredient: true, status: "HARUS ORDER" };
+    const beras = { id: 3, name: "Beras", unit: "gr", stock: 0, averageCost: 13, status: "HARUS ORDER" };
     api.getStockItems.mockResolvedValue({ data: { data: [beras] } });
     api.getSemiItems.mockResolvedValue({
       data: {
@@ -153,7 +153,7 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     api.getCategories.mockResolvedValue({ data: { data: [{ id: 1, name: "Kopi", isActive: true }] } });
     api.getMenuItems.mockResolvedValue({ data: { data: [] } });
     api.getStockItems.mockResolvedValue({
-      data: { data: [{ id: 1, name: "Susu Segar", unit: "ml", stock: 10, isRecipeIngredient: true, status: "AMAN" }] },
+      data: { data: [{ id: 1, name: "Susu Segar", unit: "ml", stock: 10, status: "AMAN" }] },
     });
     api.getSemiItems.mockResolvedValue({ data: { data: [{ id: 5, name: "Nasi", unit: "porsi", stock: 0 }] } });
     renderWithProviders(<Dashboard />, { preloadedState: user("Admin") });

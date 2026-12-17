@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
 import { useSelector } from "react-redux";
-import { getMerks, getSemiItems, getStockItems, getStockLastUsed } from "../api";
+import { getMerks, getSemiItems, getSemiItemUsage, getStockItemUsage, getStockItems, getStockLastUsed } from "../api";
 import usePreparedItemActions from "../hooks/usePreparedItemActions";
 import useStockItemActions from "../hooks/useStockItemActions";
 import useOpnameActions from "../hooks/useOpnameActions";
@@ -50,11 +50,10 @@ const StockManagement = ({ onRestock, createItem }) => {
   // The list, or its Riwayat Kerugian ("wastes") or Riwayat Opname ("opnames").
   const [historyView, setHistoryView] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
-  // Tambah Bahan: null = closed, else { name, recipeOnly, returnTo }.
-  // returnTo is the bahan olahan form it was opened from ({ semiItem, form,
-  // rowIndex }); a bahan for a recipe is always a Bahan Resep.
+  // Tambah Bahan: null = closed, else { name, returnTo }. returnTo is the
+  // bahan olahan form it was opened from ({ semiItem, form, rowIndex }).
   const [addingItem, setAddingItem] = useState(
-    createItem?.kind === "raw" ? { name: createItem.name, recipeOnly: true, returnTo: null } : null
+    createItem?.kind === "raw" ? { name: createItem.name, returnTo: null } : null
   );
   // Bahan baku in Edit Bahan.
   const [editingItem, setEditingItem] = useState(null);
@@ -84,7 +83,7 @@ const StockManagement = ({ onRestock, createItem }) => {
   // A bahan baku the bahan olahan search did not find: Bahan Baku → Tambah
   // Bahan with that name, then back to the form with the new bahan picked.
   const createRawForSemi = (name, form, rowIndex) => {
-    setAddingItem({ name, recipeOnly: true, returnTo: { semiItem: editingSemiItem, form, rowIndex } });
+    setAddingItem({ name, returnTo: { semiItem: editingSemiItem, form, rowIndex } });
     closeSemiDialog();
     showTab("stock");
   };
@@ -128,6 +127,10 @@ const StockManagement = ({ onRestock, createItem }) => {
   });
   // Merk column of Bahan Baku; without it the column shows "-".
   const { data: merksRes } = useQuery({ queryKey: ["shopping-merks"], queryFn: getMerks });
+  // The ⓘ of each bahan baku: the menus and bahan olahan using it.
+  const { data: usageRes } = useQuery({ queryKey: ["stock-item-usage"], queryFn: getStockItemUsage });
+  // The ⓘ of each bahan olahan: the menus it is in.
+  const { data: semiUsageRes } = useQuery({ queryKey: ["semi-item-usage"], queryFn: getSemiItemUsage });
   // Terakhir Dipakai of each bahan baku.
   const { data: lastUsedRes } = useQuery({ queryKey: ["stock-usage-last"], queryFn: getStockLastUsed });
   const { data: semiItemsRes, isError: isSemiError } = useQuery({
@@ -197,6 +200,7 @@ const StockManagement = ({ onRestock, createItem }) => {
       {activeStockTab === "semi" && !historyView && (
         <PreparedItemsPanel
           preparedItems={semiItems}
+          usage={semiUsageRes?.data?.data}
           isAdmin={isAdmin}
           onAdd={() => setEditingSemiItem({})}
           onEdit={setEditingSemiItem}
@@ -232,6 +236,7 @@ const StockManagement = ({ onRestock, createItem }) => {
         <StockItemsPanel
           stockItems={stockItems}
           merks={merksRes?.data?.data}
+          usage={usageRes?.data?.data}
           lastUsed={lastUsedRes?.data?.data}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -242,7 +247,7 @@ const StockManagement = ({ onRestock, createItem }) => {
           onShowWastes={() => setHistoryView("wastes")}
           onShowOpnames={() => setHistoryView("opnames")}
           onShowUsage={setUsageItem}
-          onAdd={isAdmin ? () => setAddingItem({ name: "", recipeOnly: false, returnTo: null }) : undefined}
+          onAdd={isAdmin ? () => setAddingItem({ name: "", returnTo: null }) : undefined}
           onEdit={isAdmin ? setEditingItem : undefined}
         />
       )}
@@ -250,8 +255,8 @@ const StockManagement = ({ onRestock, createItem }) => {
       {isAdmin && addingItem && (
         <StockItemDialog
           stockItems={stockItems}
+          merks={merksRes?.data?.data}
           initialName={addingItem.name}
-          recipeOnly={addingItem.recipeOnly}
           onSave={stockActions.createItem}
           onCancel={() => closeAddItem(null)}
           isSaving={stockActions.isCreating}
@@ -263,6 +268,7 @@ const StockManagement = ({ onRestock, createItem }) => {
           key={editingItem.id || editingItem._id}
           item={editingItem}
           stockItems={stockItems}
+          merks={merksRes?.data?.data}
           onSave={(payload) => stockActions.updateItem(editingItem, payload)}
           onCancel={() => setEditingItem(null)}
           isSaving={stockActions.isUpdating}

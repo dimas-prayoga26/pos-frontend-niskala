@@ -2,40 +2,42 @@ import { FiTrash2, FiX } from "react-icons/fi";
 import { backendBaseUrl } from "../../../../shared/api/backendUrl";
 import CreatableSelect2 from "../../../../shared/ui/CreatableSelect2";
 import { currency, formatRupiahInput, signedCurrency } from "../../utils/format";
-import { PURCHASE_KIND_LIST, SUPPLY_CATEGORY_OPTIONS } from "../../utils/purchaseKinds";
+import { PURCHASE_KINDS, kindKeyOfCategory } from "../../utils/purchaseKinds";
 import { MAX_RECEIPTS_PER_PURCHASE } from "../../utils/receiptImages";
-import { lineTotal, purchaseUnitForStockUnit, unitOptionsFor } from "../../utils/shopping";
-import { isRecipeIngredient } from "../../utils/stockItems";
+import { lineTotal, unitOptionsFor } from "../../utils/shopping";
 import NotaSummary from "./NotaSummary";
 import ReceiptPicker from "./ReceiptPicker";
 import { buttonClass, inputClass } from "./styles";
 
 const MAX_ROWS = 100;
-const kindButtonClass = (active) =>
-  `rounded-md px-4 py-2 text-sm font-bold transition-colors ${
-    active ? "bg-[#a79981] text-[#101010]" : "text-[#ababab] hover:bg-[#333] hover:text-white"
-  }`;
+// The same columns for every line, so a Bahan Baku and a Lainnya line keep their
+// Kategori, Harga Total and Jumlah under each other: Lainnya has no Merk and no
+// Satuan, so its Nama Barang and Qty take those columns.
+const LINE_GRID =
+  "grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(165px,1.15fr)_minmax(180px,1.7fr)_minmax(120px,.95fr)_minmax(75px,.6fr)_minmax(85px,.65fr)_minmax(115px,.9fr)_minmax(95px,.8fr)]";
 
-// "Tambah Belanja" form for every belanja: Jenis Belanja picks bahan
-// baku or perlengkapan. All state comes from usePurchaseForm.
+// "Tambah Belanja" form for every belanja: each line picks its Kategori (Bahan
+// Baku or one of Lainnya), then its barang. All state comes from usePurchaseForm.
 const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
   const {
     form,
     setForm,
-    kind,
-    changeKind,
     rows,
     updateRow,
+    categoryOptions,
+    changeCategory,
+    selectItem,
     addRow,
     removeRow,
     saving,
     supplierOptions,
-    itemOptions,
-    itemChoices,
+    itemOf,
+    itemChoicesOf,
     merkOptionsFor,
     paymentSourceOptions,
     selectedSource,
     totals,
+    notaParts,
     canPost,
     editingDraft,
     reset,
@@ -52,7 +54,7 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
     createMerk,
     submit,
   } = purchaseForm;
-  const isSupply = kind.key === "supply";
+  const hasSupply = notaParts.some((part) => part.kindKey === "supply");
   // Bahan Baku is picked only: a name not in the list is added in Stok Bahan.
   const rawItemNotFound = (term) => ({
     message: term ? `Bahan baku "${term}" tidak ada. Tambah dulu di Stok Bahan.` : "Belum ada bahan baku.",
@@ -78,12 +80,12 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
               {editingDraft ? `Draft Nota #${editingDraft.id}` : "Tambah Belanja"}
             </h2>
             <p className="mt-1 text-sm text-[#ababab]">
-              {isSupply && <>Pilih &quot;Buat&quot; jika nama barang belum tersedia. </>}Simpan Draft belum mengubah stok dan saldo;
+              {hasSupply && <>Pilih &quot;Buat&quot; jika nama barang belum tersedia. </>}Simpan Draft belum mengubah stok dan saldo;
               keduanya berubah saat nota diposting{canPost ? "" : " oleh admin"}.
             </p>
             {editingDraft && (
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[#f6d365]">
-                Mengubah draft {kind.label.toLowerCase()} #{editingDraft.id}
+                Mengubah draft {PURCHASE_KINDS[editingDraft.kind].label.toLowerCase()} #{editingDraft.id}
                 {editingDraft.attachments.length > 0 && ` \u00b7 ${editingDraft.attachments.length} bukti tersimpan`}.
                 <button
                   type="button"
@@ -102,26 +104,6 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
         </div>
         <fieldset disabled={saving} className="min-w-0">
           <h3 className="mb-3 text-sm font-bold uppercase tracking-wide text-[#d6c7ae]">Informasi Nota</h3>
-          <div className="mb-4">
-            <span className="mb-1 block text-sm" id="purchase-kind-label">
-              Jenis Belanja
-            </span>
-            <div role="group" aria-labelledby="purchase-kind-label" className="flex w-fit flex-wrap gap-1 rounded-lg bg-[#181818] p-1">
-              {PURCHASE_KIND_LIST.map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  aria-pressed={kind.key === option.key}
-                  disabled={Boolean(editingDraft) && kind.key !== option.key}
-                  onClick={() => changeKind(option.key)}
-                  className={kindButtonClass(kind.key === option.key)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-1 text-xs text-[#ababab]">{kind.hint}</p>
-          </div>
           <div className="grid gap-4 md:grid-cols-3">
             <label>
               <span className="mb-1 block text-sm">Tanggal</span>
@@ -176,9 +158,9 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
           </div>
           <div className="my-5 space-y-3">
             {rows.map((row, index) => {
-              const selectedItem = itemOptions.find(
-                (item) => String(item.id) === String(row.stockItemId)
-              );
+              const isSupply = kindKeyOfCategory(row.category) === "supply";
+              const { showUnits } = PURCHASE_KINDS[isSupply ? "supply" : "raw"];
+              const selectedItem = itemOf(row);
 
               return (
                 <div key={row.key} className="rounded-lg border border-[#444] p-3">
@@ -196,27 +178,28 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
                       Hapus
                     </button>
                   </div>
-                  <div
-                    className={`grid gap-3 sm:grid-cols-2 ${
-                      isSupply
-                        ? "lg:grid-cols-[minmax(200px,2fr)_minmax(140px,1fr)_minmax(80px,.6fr)_minmax(120px,1fr)_minmax(110px,.9fr)]"
-                        : "lg:grid-cols-[minmax(200px,2fr)_minmax(140px,1fr)_minmax(80px,.6fr)_minmax(90px,.7fr)_minmax(120px,1fr)_minmax(110px,.9fr)]"
-                    }`}
-                  >
+                  <div className={LINE_GRID}>
                     <div>
+                      <span className="mb-1 block text-sm">Kategori</span>
+                      <CreatableSelect2
+                        options={categoryOptions}
+                        value={row.category}
+                        onSelect={(option) => changeCategory(row, option?.id)}
+                        placeholder="Pilih kategori"
+                        label={`Kategori barang ${index + 1}`}
+                        disabled={saving}
+                      />
+                    </div>
+                    <div className={isSupply ? "lg:col-span-2" : ""}>
                       <span className="mb-1 block text-sm">Nama Barang</span>
                       <CreatableSelect2
-                        options={itemChoices}
+                        key={isSupply ? "supply" : "raw"}
+                        options={itemChoicesOf(row)}
                         value={row.stockItemId}
-                        onSelect={(option) =>
-                          updateRow(row.key, {
-                            stockItemId: option?.id || "",
-                            unit: purchaseUnitForStockUnit(option?.unit),
-                          })
-                        }
-                        onCreate={isSupply ? createItem : undefined}
+                        onSelect={(option) => selectItem(row, option)}
+                        onCreate={isSupply ? (name) => createItem(name, row.category) : undefined}
                         notFound={isSupply ? undefined : rawItemNotFound}
-                        placeholder={isSupply ? "Cari atau buat barang lainnya" : "Pilih bahan baku"}
+                        placeholder={isSupply ? "Cari atau buat barang" : "Pilih bahan baku"}
                         disabled={saving}
                       />
                     </div>
@@ -235,24 +218,7 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
                         />
                       </div>
                     )}
-                    {isSupply && (
-                      <div>
-                        <span className="mb-1 block text-sm">Kategori</span>
-                        {selectedItem?.category ? (
-                          <p className="py-2 font-semibold">{selectedItem.category}</p>
-                        ) : (
-                          <CreatableSelect2
-                            options={SUPPLY_CATEGORY_OPTIONS}
-                            value={row.category}
-                            onSelect={(option) => updateRow(row.key, { category: option?.id || "" })}
-                            placeholder="Pilih kategori"
-                            label={`Kategori barang ${index + 1}`}
-                            disabled={saving}
-                          />
-                        )}
-                      </div>
-                    )}
-                    <label>
+                    <label className={isSupply ? "lg:col-span-2" : ""}>
                       <span className="mb-1 block text-sm">{isSupply ? "Qty" : "Gramasi"}</span>
                       <input
                         required
@@ -264,7 +230,7 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
                       />
                     </label>
                     {/* Barang Lainnya are counted per piece: no unit. */}
-                    {kind.showUnits && (
+                    {showUnits && (
                       <div>
                         <span className="mb-1 block text-sm">Satuan</span>
                         {/* Only units that fit the bahan's stock unit: no galon bought in ml. */}
@@ -296,10 +262,10 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
                       <p className="py-2 font-bold">{currency(lineTotal(row))}</p>
                     </div>
                   </div>
-                  {kind.showUnits && selectedItem?.unit && (
+                  {showUnits && selectedItem?.unit && (
                     <p className="mt-2 text-xs text-[#ababab]">
-                      Satuan stok: {selectedItem.unit}. Isi gramasi sesuai satuan stok
-                      {isRecipeIngredient(selectedItem) ? "; COGS dihitung otomatis dari harga total." : "."}
+                      Satuan stok: {selectedItem.unit}. Isi gramasi sesuai satuan stok; COGS dihitung
+                      otomatis dari harga total.
                     </p>
                   )}
                 </div>
@@ -322,6 +288,16 @@ const PurchaseFormDialog = ({ purchaseForm, onClose }) => {
           sourceName={selectedSource?.name}
           disabled={saving}
         />
+        {notaParts.length > 1 && (
+          <p className="mt-2 text-xs text-[#f6d365]" data-testid="nota-parts">
+            Disimpan sebagai 2 nota:{" "}
+            {notaParts
+              .map((part) => `${PURCHASE_KINDS[part.kindKey].label} ${currency(part.totals.total)}`)
+              .reverse()
+              .join(" dan ")}
+            . Ongkir, diskon, dan PPN dibagi sesuai nilai barangnya.
+          </p>
+        )}
         {/* Optional details come last, right above the save buttons. */}
         <fieldset disabled={saving} className="mt-5 min-w-0">
           <label className="block">
