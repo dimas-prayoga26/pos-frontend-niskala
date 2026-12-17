@@ -1188,7 +1188,7 @@ const RecapManagement = () => {
         <div className="overflow-x-auto rounded-lg border border-[#303030] scrollbar-hide">
         <table
           className={`w-full border-collapse text-left text-[#f5f5f5] ${
-            recapVersion === "new" ? "min-w-[1220px]" : "min-w-[1380px]"
+            recapVersion === "new" ? "min-w-[1220px]" : "min-w-[1500px]"
           }`}
         >
           <thead className="bg-[#2b2b2b] text-[#ababab]">
@@ -1219,6 +1219,8 @@ const RecapManagement = () => {
                 <th className={`${dailyHeadClass} text-right`}>Online</th>
                 <th className={`${dailyHeadClass} text-right`}>Catering</th>
                 <th className={`${dailyHeadClass} text-right`}>Omzet</th>
+                {/* Cash masuk of the saved recap (its part of Kas masuk). */}
+                <th className={`${dailyHeadClass} text-right`}>Uang cash</th>
                 {SHOW_HPP_FIELDS && (
                   <th className={`${dailyHeadClass} text-right`}>HPP</th>
                 )}
@@ -1402,6 +1404,7 @@ const RecapManagement = () => {
                     {renderDailyAmountCell(row.onlineRevenue, "muted")}
                     {renderDailyAmountCell(row.cateringRevenue, "muted")}
                     {renderDailyAmountCell(row.totalRevenue)}
+                    {renderDailyAmountCell(row.cashIn)}
                     {SHOW_HPP_FIELDS && renderDailyAmountCell(row.hppTotal, "cost")}
                     {SHOW_HPP_FIELDS &&
                       renderDailyAmountCell(row.grossProfit, "profit")}
@@ -1435,7 +1438,7 @@ const RecapManagement = () => {
                   <tr>
                     <td
                       className="p-4 text-[#ababab]"
-                      colSpan={SHOW_HPP_FIELDS ? 15 : 13}
+                      colSpan={SHOW_HPP_FIELDS ? 16 : 14}
                     >
                       Belum ada laporan - isi form di atas saat closing hari ini.
                     </td>
@@ -1445,7 +1448,7 @@ const RecapManagement = () => {
                   <tr>
                     <td
                       className="p-4 text-center text-[#ababab]"
-                      colSpan={SHOW_HPP_FIELDS ? 15 : 13}
+                      colSpan={SHOW_HPP_FIELDS ? 16 : 14}
                     >
                       Loading recap...
                     </td>
