@@ -1,5 +1,6 @@
 import { formatDayMonthYear } from "../../../shared/lib/dates";
 import { currency, quantityDisplay } from "./format";
+import { RAW_CATEGORY } from "./purchaseKinds";
 import { areConvertible, measuredBaseUnit } from "./units";
 
 // Purchase (belanja) helpers. The form asks for the TOTAL price of a line; the
@@ -9,16 +10,16 @@ export const HISTORY_PAGE_SIZE = 10;
 
 let rowKey = 0;
 
-// stockItemId holds the chosen item of either Jenis Belanja; merkId its merk
-// (optional, "draft:" for a new one); category is only asked for a new barang
-// lainnya. packSize/packUnit (Isi per Kemasan, bahan
+// category (Bahan Baku or a kategori Lainnya) is picked first and decides which
+// barang the line offers; stockItemId holds the chosen one; merkId its merk
+// (bahan baku only, optional, "draft:" for a new one). packSize/packUnit (Isi per Kemasan, bahan
 // baku: the qty is packages of packSize packUnit each) are no longer asked by
 // the form; they only stay on a draft saved with them.
-export const blankRow = () => ({
+export const blankRow = (category = RAW_CATEGORY) => ({
   key: ++rowKey,
   stockItemId: "",
   merkId: "",
-  category: "",
+  category,
   quantity: "",
   unit: "",
   packSize: "",
@@ -163,8 +164,6 @@ export const buildPurchasePayload = (
 ) => {
   const supplierDraft = extraSuppliers.find((item) => item.id === form.suplierId);
   const { suplierId, ...details } = form;
-  // Jenis Belanja picks the endpoint; it is not part of the nota.
-  delete details.kind;
 
   return {
     ...details,
@@ -175,7 +174,7 @@ export const buildPurchasePayload = (
 
       return {
         ...(draft
-          ? { itemName: draft.name, ...(category && { category }) }
+          ? { itemName: draft.name, ...(category && category !== RAW_CATEGORY && { category }) }
           : { [itemIdKey]: stockItemId }),
         ...merkPayloadOf(merkId),
         quantity: parsedQuantity,

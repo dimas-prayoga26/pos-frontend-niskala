@@ -3,32 +3,32 @@ import ActionMenu from "../../../../shared/ui/ActionMenu";
 import { formatDayMonth } from "../../../../shared/lib/dates";
 import { costDisplay, currency, quantityDisplay } from "../../utils/format";
 import {
-  RECIPE_USE_FILTERS,
   STOCK_PAGE_SIZE,
   STOCK_STATUS_CLASS_NAMES,
-  filterByRecipeUse,
   filterStockItems,
   getMerkNamesByStockItem,
-  isRecipeIngredient,
 } from "../../utils/stockItems";
+import UsageInfo from "./UsageInfo";
 
 const pagerButtonClass =
   "rounded-lg bg-[#262626] px-3 py-2 font-semibold text-[#f5f5f5] disabled:cursor-not-allowed disabled:opacity-40";
 
 // "Bahan Baku" tab: searchable, paged stock list. The page resets whenever
-// the tab is reopened or the search changes. Merk: the merk each bahan was
-// bought in (merks from GET /api/shopping/merks). Terakhir Dipakai is its last
-// day of use by sales or Catat Masak (lastUsed, GET /api/stock-item/usage/last);
-// that date and the "⋮" Riwayat Pakai (onShowUsage) open its last 5 days of
-// use. A row's actions sit behind its "⋮": staff adjust a bahan with
-// Penyesuaian Stok (Buang or Stock Opname; not those with Bebas Stok); admins
-// Edit it (Bahan Resep is set there) or
+// the tab is reopened or the search changes. Under each name: its merk (its
+// own, then the ones it was bought in; merks from GET /api/shopping/merks).
+// Its ⓘ lists the menus and bahan olahan using it (usage, GET
+// /api/stock-item/usage). Terakhir Dipakai is its last day of use by sales or
+// Catat Masak (lastUsed, GET /api/stock-item/usage/last); that date and the
+// "⋮" Riwayat Pakai (onShowUsage) open its last 5 days of use. A row's actions
+// sit behind its "⋮": staff adjust a bahan with Penyesuaian Stok (Buang or
+// Stock Opname; not those with Bebas Stok); admins Edit it or
 // Hapus it; "Ubah" only shows when onEditCogs is given. Riwayat Kerugian opens
 // the write-offs and Riwayat Opname the counts. Tambah Bahan (onAdd, admins)
 // adds a bahan without stock.
 const StockItemsPanel = ({
   stockItems,
   merks,
+  usage,
   lastUsed,
   searchQuery,
   onSearchChange,
@@ -43,19 +43,19 @@ const StockItemsPanel = ({
   onEdit,
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
-  const [recipeUse, setRecipeUse] = useState("all");
   const itemsWithMerk = useMemo(() => {
-    const merkNames = getMerkNamesByStockItem(merks);
+    const merkNames = getMerkNamesByStockItem(merks, stockItems);
     return stockItems.map((item) => ({ ...item, merk: merkNames.get(String(item.id || item._id)) || "" }));
   }, [stockItems, merks]);
+  const usageById = useMemo(
+    () => new Map((usage || []).map((entry) => [String(entry.stockItemId), entry])),
+    [usage]
+  );
   const lastUsedById = useMemo(
     () => new Map((lastUsed || []).map((entry) => [String(entry.stockItemId), entry.date])),
     [lastUsed]
   );
-  const filteredItems = useMemo(
-    () => filterByRecipeUse(filterStockItems(itemsWithMerk, searchQuery), recipeUse),
-    [itemsWithMerk, searchQuery, recipeUse]
-  );
+  const filteredItems = useMemo(() => filterStockItems(itemsWithMerk, searchQuery), [itemsWithMerk, searchQuery]);
   const totalPages = Math.max(Math.ceil(filteredItems.length / STOCK_PAGE_SIZE), 1);
   const paginatedItems = useMemo(() => {
     const startIndex = (currentPage - 1) * STOCK_PAGE_SIZE;
@@ -64,7 +64,7 @@ const StockItemsPanel = ({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, recipeUse]);
+  }, [searchQuery]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
@@ -110,30 +110,11 @@ const StockItemsPanel = ({
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Filter Bahan Resep">
-        {RECIPE_USE_FILTERS.map((filter) => (
-          <button
-            key={filter.key}
-            type="button"
-            onClick={() => setRecipeUse(filter.key)}
-            aria-pressed={recipeUse === filter.key}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-              recipeUse === filter.key
-                ? "bg-[#a79981] text-[#101010]"
-                : "bg-[#262626] text-[#ababab] hover:bg-[#2f2f2f] hover:text-[#f5f5f5]"
-            }`}
-          >
-            {filter.label}
-          </button>
-        ))}
-      </div>
-
       <div className="overflow-x-auto">
         <table className="w-full text-left text-[#f5f5f5]">
           <thead className="bg-[#333] text-[#ababab]">
             <tr>
               <th className="p-3">Bahan</th>
-              <th className="p-3">Merk</th>
               <th className="p-3">Kategori</th>
               <th className="p-3 text-center">Stok</th>
               <th className="p-3 text-center">Satuan</th>
@@ -149,12 +130,16 @@ const StockItemsPanel = ({
             {paginatedItems.map((item) => (
               <tr key={item.id || item._id} className="border-b border-gray-600 hover:bg-[#333]">
                 <td className="p-4">
-                  <p className="font-semibold">{item.name}</p>
-                  {item.supplier && (
-                    <p className="mt-1 text-xs font-medium text-[#ababab]">{item.supplier}</p>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    <p className="font-semibold">{item.name}</p>
+                    <UsageInfo
+                      name={item.name}
+                      usage={usageById.get(String(item.id || item._id))}
+                      isLoading={!usage}
+                    />
+                  </div>
+                  {item.merk && <p className="mt-1 text-xs font-medium text-[#ababab]">{item.merk}</p>}
                 </td>
-                <td className="p-4">{item.merk || <span className="text-[#ababab]">-</span>}</td>
                 <td className="p-4">{item.category || "-"}</td>
                 <td className="p-4">
                   <span className="block text-center font-semibold">
@@ -182,16 +167,9 @@ const StockItemsPanel = ({
                   </span>
                 </td>
                 <td className="p-4 text-right">
-                  {/* Not a Bahan Resep: never in an HPP, so no COGS. */}
-                  {isRecipeIngredient(item) ? (
-                    <span className="whitespace-nowrap font-semibold text-[#f6d365]">
-                      {costDisplay(item.averageCost, item.unit)}
-                    </span>
-                  ) : (
-                    <span className="text-[#ababab]" title="Bukan Bahan Resep">
-                      -
-                    </span>
-                  )}
+                  <span className="whitespace-nowrap font-semibold text-[#f6d365]">
+                    {costDisplay(item.averageCost, item.unit)}
+                  </span>
                 </td>
                 <td className="p-4 text-center">{item.isUnlimited ? "-" : quantityDisplay(item.minimumStock)}</td>
                 <td className="p-4 text-center">
