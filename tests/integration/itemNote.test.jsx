@@ -64,6 +64,42 @@ describe("Catatan per menu", () => {
     ]);
   });
 
+  it("splits portions of one menu (Pisah) so each gets its own catatan, all sent as lines", async () => {
+    renderWithProviders(<MenuPage />, { route: "/menu" });
+    await screen.findAllByText("Kopi Susu");
+    const kopiPlus = screen.getAllByRole("button", { name: "+" })[0];
+    for (let i = 0; i < 4; i += 1) fireEvent.click(kopiPlus);
+
+    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole("button", { name: "Pisah 1 Kopi Susu" }));
+    expect(screen.queryByRole("button", { name: "Pisah 1 Kopi Susu" })).not.toBeInTheDocument();
+
+    const notes = ["less sugar", "tanpa es", "extra shot", ""];
+    screen.getAllByRole("button", { name: "Tambah catatan Kopi Susu" }).forEach((button, index) => {
+      if (!notes[index]) return;
+      fireEvent.click(button);
+      const field = screen.getAllByRole("textbox", { name: "Catatan Kopi Susu" }).find((input) => !input.value);
+      fireEvent.change(field, { target: { value: notes[index] } });
+      fireEvent.blur(field);
+    });
+
+    // The card counts every line of the menu; + goes to the one without a catatan.
+    expect(screen.getByDisplayValue("4")).toBeInTheDocument();
+    fireEvent.click(kopiPlus);
+    expect(screen.getByDisplayValue("5")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tunai" }));
+    fireEvent.click(screen.getByRole("button", { name: "Place Order" }));
+
+    await waitFor(() => expect(api.addOrder).toHaveBeenCalledTimes(1));
+    const sent = api.addOrder.mock.calls[0][0];
+    expect(sent.items.map((item) => [item.sourceMenuItemId, item.quantity, item.note || ""])).toEqual([
+      [11, 1, "less sugar"],
+      [11, 1, "tanpa es"],
+      [11, 1, "extra shot"],
+      [11, 2, ""],
+    ]);
+  });
+
   it("shows each menu's catatan in Order Details, and an old order's catatan for the nota", () => {
     const order = {
       id: 1,
