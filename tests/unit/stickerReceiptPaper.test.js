@@ -9,6 +9,7 @@ import { printStickers } from "../../src/features/stickers/utils/printStickers";
 vi.mock("../../src/https/index", async (importOriginal) => ({
   ...(await importOriginal()),
   createThermalPrintUrl: vi.fn(),
+  createThermalLabelsUrl: vi.fn(),
 }));
 vi.mock("../../src/utils/printReceipt", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -42,6 +43,8 @@ const sticker = (number, extra = {}) => ({
 describe("Stiker on receipt paper (tes)", () => {
   beforeEach(() => {
     api.createThermalPrintUrl.mockReset();
+    api.createThermalLabelsUrl.mockReset();
+    window.localStorage.clear();
     receiptPrint.isAndroidDevice.mockReset();
     receiptPrint.openBluetoothPrintApp.mockClear();
   });
@@ -143,28 +146,18 @@ describe("Stiker on receipt paper (tes)", () => {
     expect(() => buildThermerStickerEntries(many)).toThrow(/Terlalu banyak stiker/);
   });
 
-  it("sends receipt paper stickers to Thermer on Android through the receipt's print link", async () => {
+  it("never sends stickers to Thermer: a phone prints over Bluetooth or says why not, a laptop keeps its own", async () => {
     receiptPrint.isAndroidDevice.mockReturnValue(true);
-    api.createThermalPrintUrl.mockResolvedValue({ data: { data: { url: "https://pos.test/api/order/4/thermal-print/abc" } } });
-
-    await expect(printStickers([sticker(1)], { size: getStickerSize("struk58"), orderId: 4 })).resolves.toBe(true);
-
-    expect(api.createThermalPrintUrl).toHaveBeenCalledWith({ orderId: 4, payload: expect.any(Array) });
-    expect(api.createThermalPrintUrl.mock.calls[0][0].payload[0].content).toMatch(/1\/2$/);
-    expect(receiptPrint.openBluetoothPrintApp).toHaveBeenCalledWith(
-      expect.objectContaining({ responseUrl: "https://pos.test/api/order/4/thermal-print/abc" })
-    );
-    await expect(printStickers([sticker(1)], { size: getStickerSize("struk58") })).rejects.toThrow(/Belum ada order/);
-  });
-
-  it("keeps label sizes, and laptops, off Thermer", async () => {
-    receiptPrint.isAndroidDevice.mockReturnValue(true);
-    printStickers([sticker(1)], { size: getStickerSize("38x19"), orderId: 4 });
+    window.localStorage.setItem("pos.stickerStation.printer", "dialog");
+    // No https here: Bluetooth cannot be used.
+    await expect(printStickers([sticker(1)], { size: getStickerSize("struk58") })).rejects.toThrow("butuh alamat https");
+    window.localStorage.clear();
     receiptPrint.isAndroidDevice.mockReturnValue(false);
     printStickers([sticker(1)], { size: getStickerSize("struk58"), orderId: 4 });
 
     await waitForFrames();
     expect(api.createThermalPrintUrl).not.toHaveBeenCalled();
+    expect(api.createThermalLabelsUrl).not.toHaveBeenCalled();
     document.querySelectorAll("iframe").forEach((frame) => frame.remove());
   });
 
@@ -203,8 +196,19 @@ describe("Stiker on receipt paper (tes)", () => {
       document.querySelectorAll("iframe").forEach((frame) => frame.remove());
     });
 
-    it("falls back to the print dialog where no bridge runs, and never sends receipt paper to it", async () => {
-      printStickers([sticker(1)], { size: getStickerSize("label-40x30") });
+    it("never turns a wide label over two labels in Chrome's dialog: it says why it did not print", async () => {
+      const size = getStickerSize("label-40x30");
+      await expect(printStickers([sticker(1)], { size })).rejects.toThrow(direct.LABEL_BRIDGE_OFF);
+
+      direct.getLabelPrinters.mockResolvedValue(["POS-58"]);
+      await expect(printStickers([sticker(1)], { size })).rejects.toThrow("Printer label tidak ditemukan");
+
+      expect(direct.printStickersDirect).not.toHaveBeenCalled();
+      expect(document.querySelector("iframe")).toBeNull();
+    });
+
+    it("falls back to the print dialog for a tall label, and never sends receipt paper to the bridge", async () => {
+      printStickers([sticker(1)], { size: getStickerSize("19x38") });
       await waitForFrames();
       expect(direct.printStickersDirect).not.toHaveBeenCalled();
       expect(document.querySelector("iframe")).not.toBeNull();

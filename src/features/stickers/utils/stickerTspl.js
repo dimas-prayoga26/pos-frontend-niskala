@@ -23,16 +23,20 @@ const concatBytes = (parts) => {
   return out;
 };
 
+// Whether a pixel (its RGBA at i) prints a black dot.
+export const isBlackDot = (data, i) => {
+  const alpha = data[i + 3] / 255;
+  const light = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * alpha + 255 * (1 - alpha);
+  return light < BLACK_BELOW;
+};
+
 // RGBA pixels → TSPL BITMAP rows, 8 dots a byte, a 0 bit printing black.
 export const packTsplBitmap = ({ data, width, height }) => {
   const widthBytes = Math.ceil(width / 8);
   const bytes = new Uint8Array(widthBytes * height).fill(0xff);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const i = (y * width + x) * 4;
-      const alpha = data[i + 3] / 255;
-      const light = (0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]) * alpha + 255 * (1 - alpha);
-      if (light < BLACK_BELOW) bytes[y * widthBytes + (x >> 3)] &= ~(0x80 >> (x & 7));
+      if (isBlackDot(data, (y * width + x) * 4)) bytes[y * widthBytes + (x >> 3)] &= ~(0x80 >> (x & 7));
     }
   }
   return { widthBytes, height, bytes };

@@ -4,6 +4,7 @@
 import { buildStickerTspl } from "./stickerTspl";
 
 export const LABEL_PRINTER_URL = "http://127.0.0.1:9180";
+export const LABEL_BRIDGE_OFF = "Program printer label di komputer ini belum jalan.";
 const STATUS_TIMEOUT_MS = 1500;
 const PRINT_TIMEOUT_MS = 15000;
 
@@ -42,7 +43,7 @@ export const printStickersDirect = async (stickers, { size, printer }) => {
       PRINT_TIMEOUT_MS
     );
   } catch {
-    throw new Error("Printer label belum tersambung: program printer label di komputer ini belum jalan.");
+    throw new Error(LABEL_BRIDGE_OFF);
   }
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result.ok) throw new Error(result.message || "Printer label menolak cetakan.");

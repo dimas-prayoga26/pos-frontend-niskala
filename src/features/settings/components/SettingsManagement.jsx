@@ -18,7 +18,6 @@ import { useSelector } from "react-redux";
 import AccountManagement from "./AccountManagement";
 import ApiManagement from "./ApiManagement";
 import BestSellerSettings from "./BestSellerSettings";
-import { StickerCategorySettings, StickerSizeSettings } from "../../stickers";
 import PaymentSourceManagement from "./PaymentSourceManagement";
 
 // The platform fee is typed per order (Online), not kept per platform.
@@ -40,8 +39,6 @@ const SettingsManagement = () => {
     { id: "suplier", label: "Suplier" },
     { id: "payment", label: "Sumber Pembayaran" },
     { id: "best-seller", label: "Best Seller" },
-    // Stiker: this device's label size for everyone, the categories for admins.
-    { id: "stiker", label: "Stiker" },
     // Admins: API (the loyalty key: without it no loyalty anywhere; the
     // stamp card itself lives under Menu → Promo) and Akun.
     ...(isAdmin
@@ -171,12 +168,7 @@ const SettingsManagement = () => {
         </nav>
       </div>
 
-      {activeMenu === "akun" && isAdmin ? <AccountManagement /> : activeMenu === "stiker" ? (
-        <div className="space-y-4">
-          <StickerSizeSettings />
-          {isAdmin && <StickerCategorySettings />}
-        </div>
-      ) : activeMenu === "api" && isAdmin ? <ApiManagement /> : activeMenu === "best-seller" ? <BestSellerSettings /> : activeMenu === "payment" ? <PaymentSourceManagement /> : activeMenu === "suplier" ? <SupplierManagement /> : <div className="grid grid-cols-1 gap-4 xl:grid-cols-[360px_1fr]">
+      {activeMenu === "akun" && isAdmin ? <AccountManagement /> : activeMenu === "api" && isAdmin ? <ApiManagement /> : activeMenu === "best-seller" ? <BestSellerSettings /> : activeMenu === "payment" ? <PaymentSourceManagement /> : activeMenu === "suplier" ? <SupplierManagement /> : <div className="grid grid-cols-1 gap-4 xl:grid-cols-[360px_1fr]">
         <form
           onSubmit={handleSubmitPlatform}
           className="rounded-lg bg-[#1f1f1f] p-4"

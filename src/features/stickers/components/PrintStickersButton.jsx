@@ -5,8 +5,8 @@ import { useOrderStickerPrinter } from "../hooks/useOrderStickerPrinter";
 import { readStickerSize } from "../utils/stationSettings";
 
 // Cetak Stiker in Order Details: the order's cup stickers on this device's
-// printer, at the label size chosen in Pengaturan → Stiker. Beside Print, which
-// stays the receipt's.
+// label printer (Bluetooth on a phone), at its saved or default size. Beside
+// Print, which stays the receipt's.
 export default function PrintStickersButton({ order }) {
   const [isPrinting, setIsPrinting] = useState(false);
   const { stickersOf, printOrder, isReady } = useOrderStickerPrinter();
@@ -14,9 +14,10 @@ export default function PrintStickersButton({ order }) {
 
   const handlePrint = async () => {
     if (isPrinting || !count) return;
+    const size = readStickerSize();
     setIsPrinting(true);
     try {
-      const { printed, error } = await printOrder(order, { size: readStickerSize() });
+      const { printed, error } = await printOrder(order, { size });
       if (!printed) enqueueSnackbar(error || "Stiker gagal dicetak.", { variant: "error" });
     } catch (error) {
       enqueueSnackbar(error?.response?.data?.message || "Stiker tercetak, tapi statusnya gagal disimpan.", {

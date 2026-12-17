@@ -29,7 +29,7 @@ export const useOrderStickerPrinter = () => {
       if (!stickers.length) return { printed: false, count: 0 };
       let printed;
       try {
-        printed = await printStickers(stickers, { size, orderId: order.id ?? order._id });
+        printed = await printStickers(stickers, { size });
       } catch (error) {
         return { printed: false, count: stickers.length, error: error?.response?.data?.message || error?.message };
       }

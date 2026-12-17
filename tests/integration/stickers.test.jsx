@@ -4,7 +4,8 @@ import * as api from "../../src/https/index";
 import * as printer from "../../src/features/stickers/utils/printStickers";
 import * as direct from "../../src/features/stickers/utils/directPrint";
 import * as receiptPrint from "../../src/utils/printReceipt";
-import { StickerCategorySettings, StickerSizeSettings } from "../../src/features/stickers";
+import { StickerCategorySettings } from "../../src/features/stickers";
+import { BLUETOOTH_NEEDS_HTTPS } from "../../src/features/stickers/utils/bluetoothPrint";
 import Header from "../../src/app/layouts/Header";
 import { OrdersPage } from "../../src/features/orders";
 import MenuPage from "../../src/features/pos/pages/MenuPage";
@@ -83,31 +84,11 @@ describe("Stiker pesanan", () => {
     direct.getLabelPrinters.mockResolvedValue(null);
   });
 
-  it("prints labels straight to the bridge's label printer, picked on its own and changeable in Pengaturan", async () => {
-    window.localStorage.setItem("pos.stickerStation.size", "label-40x30");
-    direct.getLabelPrinters.mockResolvedValue(["POS-58", "EP807 Label"]);
-    renderWithProviders(<StickerSizeSettings />);
-
-    const target = screen.getByRole("combobox", { name: "Cetak ke" });
-    await waitFor(() => expect(target).toHaveValue("EP807 Label"));
-    expect(within(target).getByRole("option", { name: "POS-58" })).toBeInTheDocument();
-
-    fireEvent.change(target, { target: { value: "dialog" } });
-    expect(window.localStorage.getItem("pos.stickerStation.printer")).toBe("dialog");
-    fireEvent.change(target, { target: { value: "EP807 Label" } });
-    expect(window.localStorage.getItem("pos.stickerStation.printer")).toBe("EP807 Label");
-  });
-
-  it("keeps a picked label printer listed while its bridge is off, and offers only the dialog otherwise", async () => {
-    window.localStorage.setItem("pos.stickerStation.size", "label-40x30");
-    window.localStorage.setItem("pos.stickerStation.printer", "EP807 Label");
-    renderWithProviders(<StickerSizeSettings />);
-
-    const target = screen.getByRole("combobox", { name: "Cetak ke" });
-    await waitFor(() => expect(direct.getLabelPrinters).toHaveBeenCalled());
-    expect(target).toHaveValue("EP807 Label");
-    expect(within(target).getByRole("option", { name: "EP807 Label (tidak tersambung)" })).toBeInTheDocument();
-  });
+  const openStickers = async (count) => {
+    fireEvent.click(await screen.findByRole("button", { name: "Order actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lihat Detail" }));
+    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: `Stiker (${count})` }));
+  };
 
   it("prints an order's stickers from Order Details, beside the receipt's Print", async () => {
     api.getOrders.mockResolvedValue({
@@ -124,88 +105,50 @@ describe("Stiker pesanan", () => {
     fireEvent.click(stickerButton);
     await waitFor(() => expect(api.markOrderStickersPrinted).toHaveBeenCalledWith(75));
     expect(printer.printStickers.mock.calls[0][0]).toHaveLength(2);
+    // No settings page: 38 × 19, not moved, on a laptop.
+    expect(printer.printStickers.mock.calls[0][1]).toEqual({ size: expect.objectContaining({ id: "38x19", offsetX: 0 }) });
   });
 
-  it("prints at the label size chosen in Pengaturan → Stiker, kept on this device", async () => {
-    api.getOrders.mockResolvedValue({
-      data: { data: [makeOrder(74, "Ukuran", at(-1000), [line(11, "Es Kopi Susu", 1)])] },
-    });
-    const { unmount } = renderWithProviders(<StickerSizeSettings />, { route: "/dashboard" });
-
-    const select = screen.getByLabelText("Ukuran stiker");
-    expect(select).toHaveValue("38x19");
-    fireEvent.change(select, { target: { value: "19x38" } });
-    expect(window.localStorage.getItem("pos.stickerStation.size")).toBe("19x38");
-
-    fireEvent.click(screen.getByRole("button", { name: "Tes Cetak" }));
-    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(1));
-    expect(printer.printStickers.mock.calls[0][1].size.id).toBe("19x38");
-    // A test print marks no order.
-    expect(api.markOrderStickersPrinted).not.toHaveBeenCalled();
-    unmount();
-
-    renderWithProviders(<OrdersPage />, { route: "/orders" });
-    fireEvent.click(await screen.findByRole("button", { name: "Order actions" }));
-    fireEvent.click(screen.getByRole("button", { name: "Lihat Detail" }));
-    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Stiker (1)" }));
-    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(2));
-    expect(printer.printStickers.mock.calls[1][1].size.id).toBe("19x38");
-  });
-
-  it("takes the size of a label roll of its own, saved only once it is a real one", async () => {
-    renderWithProviders(<StickerSizeSettings />, { route: "/dashboard" });
-
-    fireEvent.change(screen.getByLabelText("Ukuran stiker"), { target: { value: "custom" } });
-    expect(window.localStorage.getItem("pos.stickerStation.size")).toBe("label-40x30");
-
-    const width = screen.getByLabelText("Lebar label (mm)");
-    fireEvent.change(width, { target: { value: "" } });
-    expect(screen.getByRole("button", { name: "Tes Cetak" })).toBeDisabled();
-    expect(window.localStorage.getItem("pos.stickerStation.size")).toBe("label-40x30");
-
-    fireEvent.change(width, { target: { value: "50" } });
-    fireEvent.change(screen.getByLabelText("Tinggi label (mm)"), { target: { value: "25" } });
-    expect(window.localStorage.getItem("pos.stickerStation.size")).toBe("label-50x25");
-
-    fireEvent.click(screen.getByRole("button", { name: "Tes Cetak" }));
-    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(1));
-    expect(printer.printStickers.mock.calls[0][1].size).toMatchObject({ width: 50, height: 25 });
-  });
-
-  it("keeps Geser cetak on this device and prints with it from Order Details", async () => {
+  it("keeps the label size and Geser cetak this device saved before", async () => {
+    window.localStorage.setItem("pos.stickerStation.size", "label-40x30");
+    window.localStorage.setItem("pos.stickerStation.offsetX", "4");
     api.getOrders.mockResolvedValue({
       data: { data: [makeOrder(77, "Geser", at(-1000), [line(11, "Es Kopi Susu", 1)])] },
     });
-    const { unmount } = renderWithProviders(<StickerSizeSettings />, { route: "/dashboard" });
+    renderWithProviders(<OrdersPage />, { route: "/orders" });
 
-    fireEvent.change(screen.getByLabelText("Geser cetak (mm)"), { target: { value: "4" } });
-    expect(window.localStorage.getItem("pos.stickerStation.offsetX")).toBe("4");
-    fireEvent.change(screen.getByLabelText("Ukuran stiker"), { target: { value: "custom" } });
-    fireEvent.click(screen.getByRole("button", { name: "Tes Cetak" }));
+    await openStickers(1);
     await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(1));
     expect(printer.printStickers.mock.calls[0][1].size).toMatchObject({ width: 40, height: 30, offsetX: 4 });
-    unmount();
-
-    renderWithProviders(<OrdersPage />, { route: "/orders" });
-    fireEvent.click(await screen.findByRole("button", { name: "Order actions" }));
-    fireEvent.click(screen.getByRole("button", { name: "Lihat Detail" }));
-    fireEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Stiker (1)" }));
-    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(2));
-    expect(printer.printStickers.mock.calls[1][1].size).toMatchObject({ id: "label-40x30", offsetX: 4 });
   });
 
-  it("gives Thermer a saved order's id for a test print on Android receipt paper", async () => {
+  it("prints a phone's stickers as labels over Bluetooth at the EP807's Geser, never asking a receipt paper", async () => {
     receiptPrint.isAndroidDevice.mockReturnValue(true);
+    // Picked before, for Thermer: not used any more.
     window.localStorage.setItem("pos.stickerStation.size", "struk58");
+    window.localStorage.setItem("pos.stickerStation.printer", "thermer-receipt");
     api.getOrders.mockResolvedValue({
-      data: { data: [makeOrder(76, "Android", at(-1000), [line(11, "Es Kopi Susu", 1)])] },
+      data: { data: [makeOrder(78, "HP", at(-1000), [line(11, "Es Kopi Susu", 2)])] },
     });
-    renderWithProviders(<StickerSizeSettings />, { route: "/dashboard" });
+    renderWithProviders(<OrdersPage />, { route: "/orders" });
 
-    expect(screen.getByLabelText("Ukuran stiker")).toHaveValue("struk58");
-    fireEvent.click(screen.getByRole("button", { name: "Tes Cetak" }));
-    await waitFor(() => expect(printer.printStickers).toHaveBeenCalledTimes(1));
-    expect(printer.printStickers.mock.calls[0][1]).toMatchObject({ orderId: 76, size: { id: "struk58", roll: 58 } });
+    await openStickers(2);
+    await waitFor(() => expect(api.markOrderStickersPrinted).toHaveBeenCalledWith(78));
+    expect(screen.queryByRole("button", { name: "58 mm" })).not.toBeInTheDocument();
+    expect(printer.printStickers.mock.calls[0][1]).toEqual({ size: expect.objectContaining({ id: "38x19", offsetX: -4.5 }) });
+  });
+
+  it("says why a phone could not print, and leaves the stickers unprinted", async () => {
+    receiptPrint.isAndroidDevice.mockReturnValue(true);
+    printer.printStickers.mockRejectedValue(new Error(BLUETOOTH_NEEDS_HTTPS));
+    api.getOrders.mockResolvedValue({
+      data: { data: [makeOrder(79, "Http", at(-1000), [line(11, "Es Kopi Susu", 1)])] },
+    });
+    renderWithProviders(<OrdersPage />, { route: "/orders" });
+
+    await openStickers(1);
+    expect(await screen.findByText(BLUETOOTH_NEEDS_HTTPS)).toBeInTheDocument();
+    expect(api.markOrderStickersPrinted).not.toHaveBeenCalled();
   });
 
   it("has no Stiker pesanan page in the header", () => {

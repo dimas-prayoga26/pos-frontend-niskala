@@ -1,21 +1,21 @@
 // Prints the stickers. Label sizes go straight to the label printer when the
-// label printer bridge runs on this computer (directPrint); otherwise from a
-// hidden frame on this page through the print dialog. On Android with a
-// receipt paper size (tes) they go to Thermer instead. The receipt keeps its
-// own printing (components/invoice), untouched.
-import { enqueueSnackbar } from "notistack";
-import { createThermalPrintUrl } from "../../../https";
-import { isAndroidDevice, openBluetoothPrintApp } from "../../../utils/printReceipt";
+// label printer bridge runs on this computer (directPrint). Without it a label
+// wider than it is long is not printed (needsLabelPrinter); anything else, or
+// Dialog Print, goes from a hidden frame on this page through the print
+// dialog. On Android they go straight to the label printer over Bluetooth
+// (bluetoothPrint), from the website alone; where Chrome cannot (no https, not
+// Chrome), the cashier is told why and nothing is printed.
+// The receipt keeps its own printing (components/invoice), untouched.
+import { isAndroidDevice } from "../../../utils/printReceipt";
 import { buildStickerPrintHtml } from "./stickerPrintHtml";
-import { buildThermerStickerEntries } from "./thermerStickers";
-import { findLabelPrinter, getLabelPrinters, printStickersDirect } from "./directPrint";
+import { bluetoothUnavailableReason, printStickersBluetooth } from "./bluetoothPrint";
+import { LABEL_BRIDGE_OFF, findLabelPrinter, getLabelPrinters, printStickersDirect } from "./directPrint";
 import { STICKER_PRINT_DIALOG, readStickerPrinter } from "./stationSettings";
 
 const FRAME_REMOVE_DELAY_MS = 1000;
 // When afterprint never comes (some browsers), the job is taken as sent.
 const AFTERPRINT_FALLBACK_MS = 2000;
 const LOAD_TIMEOUT_MS = 15000;
-const THERMER_FALLBACK_CLEANUP_MS = 3200;
 
 export const printHtmlInFrame = (html) =>
   new Promise((resolve) => {
@@ -57,47 +57,39 @@ export const printHtmlInFrame = (html) =>
     document.body.appendChild(frame);
   });
 
-// The same short-lived print link the receipt uses (any saved order's id),
-// opened in Thermer. Chrome opens Thermer only right after a tap.
-const printWithThermer = async (stickers, { size, orderId }) => {
-  if (!orderId) throw new Error("Belum ada order untuk tes cetak Thermer.");
-
-  const payload = buildThermerStickerEntries(stickers, { lineWidth: size.lineWidth, size });
-  const response = await createThermalPrintUrl({ orderId, payload });
-  const responseUrl = response.data?.data?.url;
-  if (!responseUrl) throw new Error("URL thermal print gagal dibuat.");
-
-  const cleanupFallback = openBluetoothPrintApp({
-    responseUrl,
-    onFallback: () =>
-      enqueueSnackbar("Thermer belum terbuka. Izinkan pembukaan aplikasi di Chrome, lalu tekan Cetak lagi.", {
-        variant: "warning",
-      }),
-  });
-  window.setTimeout(() => cleanupFallback(), THERMER_FALLBACK_CLEANUP_MS);
-  return true;
-};
-
-// Whether this device prints the stickers through Thermer: Android, on the
-// receipt paper sizes.
-export const printsWithThermer = (size) => Boolean(size?.roll) && isAndroidDevice();
+// Whether a size prints right only straight to a label printer: Chrome's dialog
+// turns a label wider than it is long (40 × 30) a quarter, so the sticker runs
+// over two labels.
+export const needsLabelPrinter = (size) =>
+  Boolean(size) && !size.roll && size.width > size.height && !isAndroidDevice();
 
 // The label printer to send stickers straight to, "" for the print dialog.
-export const resolveStickerPrinter = async () => {
+// Throws when the size needs a label printer and none can be reached.
+export const resolveStickerPrinter = async (size) => {
   const chosen = readStickerPrinter();
   if (chosen === STICKER_PRINT_DIALOG) return "";
   if (chosen) return chosen;
-  return findLabelPrinter((await getLabelPrinters()) || []);
+  const printers = await getLabelPrinters();
+  const printer = findLabelPrinter(printers || []);
+  if (!printer && needsLabelPrinter(size)) {
+    throw new Error(printers ? "Printer label tidak ditemukan di komputer ini." : LABEL_BRIDGE_OFF);
+  }
+  return printer;
 };
 
-// true once the print job was handed to the label printer, the browser or
-// Thermer; throws with a message when it could not be.
-export const printStickers = async (stickers, { size, orderId } = {}) => {
+// true once the print job was handed to the label printer or the browser;
+// throws with a message when it could not be.
+export const printStickers = async (stickers, { size } = {}) => {
   if (!stickers.length) return false;
-  // Thermer opens only right after the tap: before anything is awaited.
-  if (printsWithThermer(size)) return printWithThermer(stickers, { size, orderId });
+  // Chrome shows its list of Bluetooth printers only right after the tap:
+  // before anything is awaited.
+  if (isAndroidDevice()) {
+    const reason = bluetoothUnavailableReason();
+    if (reason) throw new Error(reason);
+    return printStickersBluetooth(stickers, { size });
+  }
   if (!size?.roll) {
-    const printer = await resolveStickerPrinter();
+    const printer = await resolveStickerPrinter(size);
     if (printer) return printStickersDirect(stickers, { size, printer });
   }
   return printHtmlInFrame(buildStickerPrintHtml(stickers, { size }));
