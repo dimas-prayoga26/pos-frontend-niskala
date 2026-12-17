@@ -20,6 +20,8 @@ import CustomerPhoneSuggestions from "./CustomerPhoneSuggestions";
 import useLoyaltyEnabled from "../../shared/lib/useLoyaltyEnabled";
 import { isLoyaltyVoucherCode, localPhone } from "../../features/pos/utils/loyaltyVoucher";
 
+const SERVICE_TYPES = ["Dine In", "Take Away"];
+
 const voucherErrorMessage = (error) =>
   error?.response?.data?.message || "Voucher tidak bisa dicek. Coba lagi.";
 
@@ -186,6 +188,7 @@ const CustomerInfo = () => {
           </h1>
           <p className="text-xs text-[#ababab] font-medium mt-1">
             #New / {customerData.orderType || "Offline"}
+            {customerData.orderType === "Offline" ? ` / ${customerData.serviceType || "Dine In"}` : ""}
             {customerData.orderPlatform ? ` / ${customerData.orderPlatform}` : ""}
           </p>
           <p className="text-xs text-[#ababab] font-medium mt-2">
@@ -214,6 +217,27 @@ const CustomerInfo = () => {
             className="w-full rounded-lg bg-[#1f1f1f] px-4 py-3 text-sm text-white outline-none"
           />
         </div>
+
+        {!isOnlineOrder && !isCrewOrder && (
+          <div>
+            <p className="block text-[#ababab] mb-2 text-xs font-medium">Dine In / Take Away</p>
+            <div role="group" aria-label="Dine In / Take Away" className="grid grid-cols-2 gap-1 rounded-lg bg-[#1f1f1f] p-1">
+              {SERVICE_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={(customerData.serviceType || "Dine In") === type}
+                  onClick={() => updateCustomer("serviceType", type)}
+                  className={`rounded-md py-2 text-sm font-semibold ${
+                    (customerData.serviceType || "Dine In") === type ? "bg-[#a79981] text-[#101010]" : "text-[#ababab]"
+                  }`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {!isOnlineOrder && !isCrewOrder && (
           <div onBlur={(event) => {
