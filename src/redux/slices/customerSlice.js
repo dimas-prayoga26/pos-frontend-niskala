@@ -8,6 +8,8 @@ const initialState = {
     customerNameSource: null,
     customerPhone: "",
     orderType: "Offline",
+    // Stiker cup: Dine In or Take Away of an Offline order.
+    serviceType: "Dine In",
     orderPlatformId: null,
     orderPlatform: "",
     platformTax: 0,
@@ -35,6 +37,7 @@ const customerSlice = createSlice({
                 name,
                 phone,
                 orderType,
+                serviceType,
                 orderPlatformId,
                 orderPlatform,
                 platformTax,
@@ -53,6 +56,7 @@ const customerSlice = createSlice({
             }
             state.customerPhone = phone ?? state.customerPhone;
             state.orderType = orderType ?? state.orderType;
+            state.serviceType = serviceType ?? state.serviceType;
             if (Object.prototype.hasOwnProperty.call(action.payload, "orderPlatformId")) {
                 state.orderPlatformId = orderPlatformId;
             }
@@ -80,6 +84,7 @@ const customerSlice = createSlice({
             state.customerNameSource = null;
             state.customerPhone = "";
             state.orderType = "Offline";
+            state.serviceType = "Dine In";
             state.orderPlatformId = null;
             state.orderPlatform = "";
             state.platformTax = 0;
