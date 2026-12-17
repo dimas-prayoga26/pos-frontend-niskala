@@ -2,13 +2,16 @@
 // was saved on the device before (the Pengaturan → Stiker page is gone since
 // 2026-12-17), else the defaults. The key keeps its old name.
 import { isAndroidDevice } from "../../../utils/printReceipt";
-import { DEFAULT_STICKER_SIZE, clampStickerOffset, getStickerSize } from "./stickerPrintHtml";
+import { clampStickerOffset, getStickerSize } from "./stickerPrintHtml";
 
 const SIZE_KEY = "pos.stickerStation.size";
 // Geser cetak (mm): where this device's printer lands on the label.
 const OFFSET_KEY = "pos.stickerStation.offsetX";
-// Where the EP807 prints on its 40 mm label, until Geser is changed here.
-const BLUETOOTH_OFFSET_MM = -4.5;
+// The EP807's label roll (40 × 30 mm), so the foot sits at the label's bottom,
+// and where it prints on that label (over Bluetooth, the bridge and its
+// driver alike), for a device that saved nothing.
+export const LABEL_STICKER_SIZE = getStickerSize("label-40x30");
+const LABEL_OFFSET_MM = -4.5;
 
 // The label printer this device sends stickers straight to (directPrint), or
 // STICKER_PRINT_DIALOG for Chrome's print dialog; unset: the bridge's
@@ -28,11 +31,12 @@ const read = (key) => {
 
 // The size with this device's Geser cetak, as the stickers print. A phone
 // prints on its Bluetooth label printer: a receipt paper size saved before
-// (Thermer) is a label of the default size there.
+// (Thermer) is the label roll there.
 export const readStickerSize = () => {
-  const size = getStickerSize(read(SIZE_KEY) || DEFAULT_STICKER_SIZE.id);
+  const saved = read(SIZE_KEY);
+  const size = saved ? getStickerSize(saved) : LABEL_STICKER_SIZE;
   return {
-    ...(size.roll && isAndroidDevice() ? DEFAULT_STICKER_SIZE : size),
+    ...(size.roll && isAndroidDevice() ? LABEL_STICKER_SIZE : size),
     offsetX: readStickerOffset(),
   };
 };
@@ -51,11 +55,10 @@ export const readStickerPrinter = () => read(PRINTER_KEY);
 // website, no Thermer); what was picked before is not used.
 export const androidStickerTarget = () => STICKER_BLUETOOTH;
 
-// Geser cetak saved on this device, else the EP807's on a phone.
+// Geser cetak saved on this device, else the EP807's.
 export const readStickerOffset = () => {
   const saved = read(OFFSET_KEY);
-  if (!saved && isAndroidDevice()) return BLUETOOTH_OFFSET_MM;
-  return clampStickerOffset(saved);
+  return saved ? clampStickerOffset(saved) : LABEL_OFFSET_MM;
 };
 
 export const saveStickerPrinter = (value) => {

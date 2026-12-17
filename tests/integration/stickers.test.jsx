@@ -105,8 +105,10 @@ describe("Stiker pesanan", () => {
     fireEvent.click(stickerButton);
     await waitFor(() => expect(api.markOrderStickersPrinted).toHaveBeenCalledWith(75));
     expect(printer.printStickers.mock.calls[0][0]).toHaveLength(2);
-    // No settings page: 38 × 19, not moved, on a laptop.
-    expect(printer.printStickers.mock.calls[0][1]).toEqual({ size: expect.objectContaining({ id: "38x19", offsetX: 0 }) });
+    // No settings page: the EP807's 40 × 30 label (the foot at its bottom), at its Geser.
+    expect(printer.printStickers.mock.calls[0][1]).toEqual({
+      size: expect.objectContaining({ id: "label-40x30", width: 40, height: 30, offsetX: -4.5 }),
+    });
   });
 
   it("keeps the label size and Geser cetak this device saved before", async () => {
@@ -135,7 +137,9 @@ describe("Stiker pesanan", () => {
     await openStickers(2);
     await waitFor(() => expect(api.markOrderStickersPrinted).toHaveBeenCalledWith(78));
     expect(screen.queryByRole("button", { name: "58 mm" })).not.toBeInTheDocument();
-    expect(printer.printStickers.mock.calls[0][1]).toEqual({ size: expect.objectContaining({ id: "38x19", offsetX: -4.5 }) });
+    expect(printer.printStickers.mock.calls[0][1]).toEqual({
+      size: expect.objectContaining({ id: "label-40x30", width: 40, height: 30, offsetX: -4.5 }),
+    });
   });
 
   it("says why a phone could not print, and leaves the stickers unprinted", async () => {
