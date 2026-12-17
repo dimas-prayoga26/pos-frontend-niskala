@@ -49,7 +49,9 @@ export const updateMenuItem = ({ menuItemId, ...menuItemData }) =>
 export const setMenuItemAvailability = ({ menuItemId, isAvailable }) =>
   axiosWrapper.patch(`/api/menu-item/${menuItemId}/availability`, { isAvailable });
 export const getMenuItemSales = ({ menuItemId, page = 1, perPage = 20 }) =>
-  axiosWrapper.get(`/api/menu-item/${menuItemId}/sales`, { params: { page, perPage } });export const deleteMenuItem = (menuItemId) =>
+  axiosWrapper.get(`/api/menu-item/${menuItemId}/sales`, { params: { page, perPage } });// Tambah ke banyak menu: { stockItemId, quantity, appliesTo: dine_in | take_away, menuItemIds }.
+export const addMenuServiceLines = (data) => axiosWrapper.post("/api/menu-item/service-lines", data);
+export const deleteMenuItem = (menuItemId) =>
   axiosWrapper.delete(`/api/menu-item/${menuItemId}`);
 
 // Order Endpoints

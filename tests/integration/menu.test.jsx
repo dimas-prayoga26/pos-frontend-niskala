@@ -11,6 +11,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   getIntegrationStatus: vi.fn(async () => ({ data: { success: true, data: { loyalty: true } } })),
   addCategory: vi.fn(),
   addMenuItem: vi.fn(),
+  addMenuServiceLines: vi.fn(),
   deleteMenuItem: vi.fn(),
   getCategories: vi.fn(),
   getMenuItems: vi.fn(),
@@ -59,15 +60,15 @@ describe("menu recipe editor", () => {
     api.getStockItems.mockResolvedValue({
       data: {
         data: [
-          { id: 1, name: "Susu Segar", unit: "ml", isRecipeIngredient: true },
-          { id: 2, name: "Aqua Galon", unit: "pcs", isRecipeIngredient: false },
+          { id: 1, name: "Susu Segar", unit: "ml" },
+          { id: 2, name: "Aqua Galon", unit: "pcs" },
           { id: 3, name: "Gula Lama", unit: "gr" },
         ],
       },
     });
   });
 
-  it("picks bahan baku (bahan resep only) or bahan olahan per line", async () => {
+  it("picks any bahan baku or bahan olahan per line", async () => {
     renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
 
     await waitFor(() => expect(api.getStockItems).toHaveBeenCalled());
@@ -79,9 +80,9 @@ describe("menu recipe editor", () => {
     const kinds = screen.getByRole("group", { name: "Jenis bahan" });
     expect(within(kinds).getByRole("button", { name: "Bahan Baku" })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() =>
-      expect(optionNames(screen.getByLabelText("Stok bahan"))).toEqual(["Pilih bahan baku", "Susu Segar", "Gula Lama"])
+      expect(optionNames(screen.getByLabelText("Stok bahan"))).toEqual(["Pilih bahan baku", "Susu Segar", "Aqua Galon", "Gula Lama"])
     );
-    expect(screen.getByText(/hanya yang bertanda Bahan Resep/)).toBeInTheDocument();
+    expect(screen.queryByText(/Bahan Resep/)).not.toBeInTheDocument();
 
     fireEvent.click(within(kinds).getByRole("button", { name: "Bahan Olahan" }));
     await waitFor(() =>
@@ -173,7 +174,7 @@ describe("menu recipe editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(api.updateMenuItem).toHaveBeenCalled());
     expect(api.updateMenuItem.mock.calls[0][0].ingredients).toEqual([
-      { stockItemId: null, semiItemId: 5, quantity: 1.5, note: "", substitutes: [] },
+      { stockItemId: null, semiItemId: 5, quantity: 1.5, appliesTo: "semua", note: "", substitutes: [] },
     ]);
   });
 
@@ -242,6 +243,7 @@ describe("menu recipe editor", () => {
         stockItemId: null,
         semiItemId: 5,
         quantity: 1,
+        appliesTo: "semua",
         note: "",
         substitutes: [
           { semiItemId: 8, extraPrice: 3000 },
@@ -261,11 +263,6 @@ describe("menu recipe editor", () => {
     fireEvent.click(within(recipeSection).getByRole("button", { name: "Tambah" }));
     const picker = () => screen.getByLabelText("Stok bahan");
     await waitFor(() => expect(optionNames(picker())).toContain("Susu Segar"));
-
-    // Not a Bahan Resep: it exists, so no Buat.
-    searchIn(picker(), "Aqua Galon");
-    expect(await screen.findByText("Aqua Galon bukan Bahan Resep. Ubah di Stok Bahan → Bahan Baku → Edit.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Buat Bahan Baku" })).not.toBeInTheDocument();
 
     searchIn(picker(), "Kemiri");
     expect(await screen.findByText('Bahan Baku "Kemiri" tidak ada.')).toBeInTheDocument();
@@ -737,6 +734,33 @@ describe("kategori promo", () => {
     expect(screen.queryByText("Paket")).not.toBeInTheDocument();
   });
 
+  it("shows the margin of the harga online under the one of the harga reguler", async () => {
+    api.getMenuItems.mockResolvedValue({
+      data: {
+        data: [
+          menu(7, "Americano", 15000, 2764, { includeOnlinePlatform: true, onlinePrice: 18000 }),
+          menu(8, "Rugi Online", 15000, 12000, { includeOnlinePlatform: true, onlinePrice: 10000 }),
+          menu(9, "Hot Long Black", 15000, 3823, { includeOnlinePlatform: false, onlinePrice: null }),
+          menu(10, "Tanpa Resep", 12000, 0, { includeOnlinePlatform: true, onlinePrice: 15000 }),
+        ],
+      },
+    });
+    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Menu Items" }));
+    await screen.findByRole("columnheader", { name: "Persentase Keuntungan" });
+    const marginCell = (name) =>
+      within(screen.getByText(name).closest("tr")).getAllByRole("cell")[7];
+
+    // (18.000 − 2.764) ÷ 18.000.
+    expect(marginCell("Americano").textContent).toBe("82%Online 85%");
+    expect(marginCell("Rugi Online").textContent).toBe("20%Online -20%");
+    expect(within(marginCell("Rugi Online")).getByText("Online -20%")).toHaveClass("text-red-300");
+    // Not sold online, or no HPP: no online margin.
+    expect(marginCell("Hot Long Black").textContent).toBe("75%");
+    expect(marginCell("Tanpa Resep").textContent).toBe("-");
+  });
+
   it("keeps a promo's price and a discount percent off it", async () => {
     api.updateMenuItem.mockResolvedValue({ data: { success: true } });
     renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
@@ -1154,5 +1178,172 @@ describe("kategori promo", () => {
     expect(api.updateMenuItem.mock.calls[0][0]).toMatchObject({
       bundleItems: [{ menuItemId: 7, quantity: 1 }],
     });
+  });
+});
+
+describe("Dipakai saat: Semua / Dine In / Take Away", () => {
+  const kopiSusu = {
+    id: 7,
+    name: "Kopi Susu",
+    categoryId: 1,
+    category: { id: 1, name: "Kopi" },
+    regularPrice: 20000,
+    onlinePrice: 22000,
+    includeOnlinePlatform: true,
+    hppCost: 5100,
+    hppCostTakeAway: 5500,
+    isAvailable: true,
+    imagePath: "/uploads/kopi-susu.jpg",
+    ingredients: [
+      { stockItemId: 1, name: "Susu Segar", unit: "ml", quantity: 100, appliesTo: "semua" },
+      { stockItemId: 2, name: "Plastik Dine In", unit: "pcs", quantity: 1, appliesTo: "dine_in" },
+      { stockItemId: 3, name: "Plastik Take Away", unit: "pcs", quantity: 1, appliesTo: "take_away" },
+    ],
+  };
+
+  beforeEach(() => {
+    api.getCategories.mockResolvedValue({
+      data: {
+        data: [
+          { id: 1, name: "Kopi", isActive: true },
+          { id: 2, name: "Makanan", isActive: true },
+        ],
+      },
+    });
+    api.getSemiItems.mockResolvedValue({ data: { data: [] } });
+    api.getStockItems.mockResolvedValue({
+      data: {
+        data: [
+          { id: 1, name: "Susu Segar", unit: "ml", averageCost: 50 },
+          { id: 2, name: "Plastik Dine In", unit: "pcs", averageCost: 100 },
+          { id: 3, name: "Plastik Take Away", unit: "pcs", averageCost: 500 },
+          { id: 4, name: "Box", unit: "pcs", averageCost: 800 },
+        ],
+      },
+    });
+    api.getMenuItems.mockResolvedValue({
+      data: {
+        data: [
+          kopiSusu,
+          { id: 8, name: "Nasi Goreng", categoryId: 2, category: { id: 2, name: "Makanan" }, regularPrice: 25000, hppCost: 9000, isAvailable: true, ingredients: [] },
+        ],
+      },
+    });
+    api.updateMenuItem.mockResolvedValue({ data: { success: true } });
+    api.addMenuServiceLines.mockResolvedValue({ data: { data: { added: [8], skipped: [] } } });
+  });
+
+  it("marks each bahan baku Dipakai saat Semua, Dine In or Take Away, and sums an HPP for each", async () => {
+    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
+    fireEvent.click(await screen.findByRole("button", { name: "Menu Items" }));
+    // The table: HPP Dine In, the Take Away one under it; Online margin on the Take Away HPP.
+    expect(await screen.findByText("Take Away: Rp 5.500", { normalizer: (text) => text.replace(/\s/g, " ") })).toBeInTheDocument();
+    expect(screen.getByText("Online 75%")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Ubah" })[0]);
+    await waitFor(() => expect(screen.getAllByLabelText("Stok bahan")).toHaveLength(3));
+    const scopes = () =>
+      screen.getAllByRole("group", { name: "Dipakai saat" }).map(
+        (group) => within(group).getAllByRole("button").find((button) => button.getAttribute("aria-pressed") === "true").textContent
+      );
+    // One list, each line with its own Dipakai saat.
+    expect(scopes()).toEqual(["Semua", "Dine In", "Take Away"]);
+    expect(within(screen.getAllByRole("group", { name: "Dipakai saat" })[2]).getByRole("button", { name: "Take Away" })).toHaveClass("bg-[#F2BB84]");
+
+    const summary = () => plainText([screen.getByLabelText("Ringkasan HPP").textContent])[0];
+    // 100 ml x 50 + 100 / + 500.
+    expect(summary()).toBe("Harga jualRp 20.000HPP Dine InRp 5.100HPP Take AwayRp 5.500");
+
+    // A box for Take Away.
+    fireEvent.click(within(screen.getByText("Komposisi Bahan").parentElement).getByRole("button", { name: "Tambah" }));
+    act(() => {
+      $(screen.getAllByLabelText("Stok bahan")[3])
+        .val("raw:4")
+        .trigger($.Event("select2:select", { params: { data: { id: "raw:4", text: "Box" } } }));
+    });
+    fireEvent.change(screen.getAllByLabelText("Jumlah bahan")[3], { target: { value: "1" } });
+    expect(scopes()[3]).toBe("Semua");
+    await waitFor(() => expect(summary()).toBe("Harga jualRp 20.000HPP Dine InRp 5.900HPP Take AwayRp 6.300"));
+    fireEvent.click(within(screen.getAllByRole("group", { name: "Dipakai saat" })[3]).getByRole("button", { name: "Take Away" }));
+    expect(summary()).toBe("Harga jualRp 20.000HPP Dine InRp 5.100HPP Take AwayRp 6.300");
+    // The Dine In plastik for every order.
+    fireEvent.click(within(screen.getAllByRole("group", { name: "Dipakai saat" })[1]).getByRole("button", { name: "Semua" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(api.updateMenuItem).toHaveBeenCalled());
+    const sent = api.updateMenuItem.mock.calls[0][0];
+    expect(sent.ingredients.map(({ stockItemId, quantity, appliesTo }) => [stockItemId, quantity, appliesTo])).toEqual([
+      [1, 100, "semua"],
+      [2, 1, "semua"],
+      [3, 1, "take_away"],
+      [4, 1, "take_away"],
+    ]);
+    // The stored HPP is the Dine In one.
+    expect(sent.hppCost).toBe(5100);
+  });
+
+  it("has no Dipakai saat on a bahan olahan line", async () => {
+    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
+    fireEvent.click(await screen.findByRole("button", { name: "Menu Items" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tambah Menu" }));
+    fireEvent.click(within(screen.getByText("Komposisi Bahan").parentElement).getByRole("button", { name: "Tambah" }));
+    expect(screen.getByRole("group", { name: "Dipakai saat" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Bahan Olahan" }));
+    expect(screen.queryByRole("group", { name: "Dipakai saat" })).not.toBeInTheDocument();
+  });
+
+  it("adds one bahan to many menus, skipping those that have it in that list", async () => {
+    renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
+    fireEvent.click(await screen.findByRole("button", { name: "Menu Items" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Tambah ke banyak menu" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Tambah ke banyak menu" });
+    act(() => {
+      $(within(dialog).getByLabelText("Bahan"))
+        .val("raw:3")
+        .trigger($.Event("select2:select", { params: { data: { id: "raw:3", text: "Plastik Take Away" } } }));
+    });
+    expect(within(within(dialog).getByRole("group", { name: "Dipakai saat" })).getByRole("button", { name: "Take Away" })).toHaveAttribute("aria-pressed", "true");
+    // Kopi Susu has Plastik Take Away already.
+    await waitFor(() => expect(within(dialog).getByText("sudah punya bahan ini")).toBeInTheDocument());
+    expect(within(dialog).getByRole("checkbox", { name: /Kopi Susu/ })).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Makanan" }));
+    expect(within(dialog).queryByText("Kopi Susu")).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Pilih semua" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tambahkan ke 1 menu" }));
+
+    await waitFor(() =>
+      expect(api.addMenuServiceLines).toHaveBeenCalledWith({ stockItemId: 3, quantity: 1, appliesTo: "take_away", menuItemIds: [8] })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tambah ke banyak menu" })).not.toBeInTheDocument());
+  });
+
+  it("offers Tambah ke banyak menu to admins only", async () => {
+    renderWithProviders(<MenuManagement canManage={false} />);
+    expect(await screen.findByText("Kopi Susu")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tambah ke banyak menu" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Kategori Stiker", () => {
+  beforeEach(() => {
+    api.getCategories.mockResolvedValue({ data: { data: [{ id: 1, name: "Kopi", isActive: true, printSticker: true }] } });
+    api.getMenuItems.mockResolvedValue({ data: { data: [] } });
+    api.getSemiItems.mockResolvedValue({ data: { data: [] } });
+    api.getStockItems.mockResolvedValue({ data: { data: [] } });
+  });
+
+  it("opens the categories that get a cup sticker from Categories, for admins only", async () => {
+    const { unmount } = renderWithProviders(<MenuManagement />, { preloadedState: asAdmin });
+    fireEvent.click(await screen.findByRole("button", { name: "Categories" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Kategori Stiker" }));
+    expect(await screen.findByRole("checkbox", { name: "Cetak stiker Kopi" })).toBeChecked();
+    unmount();
+
+    renderWithProviders(<MenuManagement canManage={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Categories" }));
+    expect(await screen.findByRole("button", { name: "Tambah Category" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Kategori Stiker" })).not.toBeInTheDocument();
   });
 });

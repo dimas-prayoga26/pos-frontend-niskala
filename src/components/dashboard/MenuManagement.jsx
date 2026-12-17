@@ -10,6 +10,7 @@ import { enqueueSnackbar } from "notistack";
 import {
   addCategory,
   addMenuItem,
+  addMenuServiceLines,
   deleteMenuItem,
   getCategories,
   getLoyaltyProgram,
@@ -33,6 +34,10 @@ import useLoyaltyEnabled from "../../shared/lib/useLoyaltyEnabled";
 import SettingCard, { cardButtonClass, cardDangerButtonClass } from "../../shared/ui/SettingCard";
 import Switch from "../../shared/ui/Switch";
 import PromoSalesDialog from "./PromoSalesDialog";
+import { StickerCategorySettings } from "../../features/stickers";
+import ServiceScopeToggle from "./menu/ServiceScopeToggle";
+import { appliesToOf, hppForService } from "./menu/serviceLists";
+import ServiceIngredientBulkDialog from "./menu/ServiceIngredientBulkDialog";
 import { MdErrorOutline, MdHistory, MdLocalOffer, MdRedeem } from "react-icons/md";
 
 const iconOptions = [
@@ -209,13 +214,16 @@ const bundleLineKey = (line) => {
   if (!line.isChoice) return String(line.menuItemId);
   return line.categoryId ? `category:${line.categoryId}` : `choice:${line.choiceId}`;
 };
-// Persentase Keuntungan: the margin, the share of the harga reguler left
-// once the HPP is paid, (harga − HPP) ÷ harga, e.g. Americano
+// Persentase Keuntungan: the margin, the share of a price (reguler or
+// online) left once the HPP is paid, (harga − HPP) ÷ harga, e.g. Americano
 // (15.000 − 2.556) ÷ 15.000 = 83%. Below 0% the price does not cover the
 // HPP. null without a price or an HPP (a package's HPP is counted per sale).
-const marginOf = (item) => {
-  const price = Number(item?.regularPrice ?? item?.price ?? 0);
-  const hpp = isPackageMenu(item) ? 0 : Number(item?.hppCost ?? item?.hpp ?? 0);
+// The platform's fee is typed per order, so the online margin is before it.
+// An Online order is taken away: its margin uses the HPP Take Away.
+const takeAwayHppOf = (item) => Number(item?.hppCostTakeAway ?? item?.hppCost ?? item?.hpp ?? 0);
+const marginOf = (item, salePrice, hppOf = (menu) => Number(menu?.hppCost ?? menu?.hpp ?? 0)) => {
+  const price = Number(salePrice ?? 0);
+  const hpp = isPackageMenu(item) ? 0 : hppOf(item);
   if (!(price > 0) || !(hpp > 0)) return null;
   return (price - hpp) / price;
 };
@@ -363,6 +371,9 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
   const [isCategoryFormOpen, setIsCategoryFormOpen] = useState(false);
   const [isMenuFormOpen, setIsMenuFormOpen] = useState(false);
   const [menuPendingDelete, setMenuPendingDelete] = useState(null);
+  // Tambah ke banyak menu (Khusus Dine In / Take Away).
+  const [isServiceBulkOpen, setIsServiceBulkOpen] = useState(false);
+  const [isStickerCategoriesOpen, setIsStickerCategoriesOpen] = useState(false);
   // The promo whose Riwayat (who bought it) is open.
   const [salesMenu, setSalesMenu] = useState(null);
   const closeSalesDialog = useCallback(() => setSalesMenu(null), []);
@@ -556,23 +567,17 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
     ],
     [categorySelectOptions, promoCategoryIds]
   );
-  // The options of each kind. Only bahan resep are offered (Stok → Bahan
-  // Baku), plus what the form already uses.
+  // The options of each kind.
   const ingredientKeys = menuForm.ingredients.map((ingredient) => ingredient.itemKey).join("|");
   const ingredientOptionsByKind = useMemo(() => {
-    const selectedKeys = new Set(ingredientKeys.split("|"));
     const optionsOf = (kind, emptyText) => [
       { id: "", text: emptyText },
       ...stockItems
-        .filter(
-          (stockItem) =>
-            kindOfKey(stockItem.key) === kind &&
-            (stockItem.isRecipeIngredient !== false || selectedKeys.has(stockItem.key))
-        )
+        .filter((stockItem) => kindOfKey(stockItem.key) === kind)
         .map((stockItem) => ({ id: stockItem.key, text: stockItem.name })),
     ];
     return { raw: optionsOf("raw", "Pilih bahan baku"), semi: optionsOf("semi", "Pilih bahan olahan") };
-  }, [stockItems, ingredientKeys]);
+  }, [stockItems]);
   // Pilihan of a bahan olahan line: any other bahan olahan.
   const substituteOptionsByKey = useMemo(() => {
     const semiOptions = stockItems
@@ -768,6 +773,21 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
   });
 
   // The switch on a promo card: Tersedia on/off, nothing else saved.
+  const serviceLinesMutation = useMutation({
+    mutationFn: addMenuServiceLines,
+    onSuccess: (response) => {
+      const { added = [], skipped = [] } = response?.data?.data || {};
+      enqueueSnackbar(
+        `Bahan masuk ke ${added.length} menu${skipped.length ? `, ${skipped.length} sudah punya` : ""}.`,
+        { variant: "success" }
+      );
+      setIsServiceBulkOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["menu-items"] });
+    },
+    onError: (error) =>
+      enqueueSnackbar(error?.response?.data?.message || "Bahan gagal ditambahkan.", { variant: "error" }),
+  });
+
   const availabilityMutation = useMutation({
     mutationFn: setMenuItemAvailability,
     onSuccess: (_response, { isAvailable }) => {
@@ -867,16 +887,23 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
     ? (menuPage - 1) * ITEMS_PER_PAGE + 1
     : 0;
   const menuEnd = Math.min(menuPage * ITEMS_PER_PAGE, filteredMenuItems.length);
+  const costOfIngredient = useCallback(
+    (ingredient) =>
+      getIngredientCost(
+        ingredient,
+        stockItems.find((stockItem) => stockItem.key === String(ingredient.itemKey || ""))
+      ),
+    [stockItems]
+  );
+  // The stored HPP is the Dine In one (Komposisi Bahan + Khusus Dine In); the
+  // Take Away one uses Khusus Take Away instead.
   const autoIngredientCostTotal = useMemo(
-    () =>
-      menuForm.ingredients.reduce((total, ingredient) => {
-        const selectedStockItem = stockItems.find(
-          (stockItem) => stockItem.key === String(ingredient.itemKey || "")
-        );
-
-        return total + getIngredientCost(ingredient, selectedStockItem);
-      }, 0),
-    [menuForm.ingredients, stockItems]
+    () => hppForService(menuForm.ingredients, "dine_in", costOfIngredient),
+    [menuForm.ingredients, costOfIngredient]
+  );
+  const autoTakeAwayCostTotal = useMemo(
+    () => hppForService(menuForm.ingredients, "take_away", costOfIngredient),
+    [menuForm.ingredients, costOfIngredient]
   );
   // A promo package has no HPP of its own (each sale counts the HPP of its
   // menus). With a discount its gross profit is the price less the discount
@@ -964,40 +991,31 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
       ...current,
       ingredients: current.ingredients.map((ingredient, ingredientIndex) =>
         ingredientIndex === index && ingredient.kind !== kind
-          ? { ...ingredient, kind, itemKey: "", ingredientName: "", substitutes: [] }
+          ? { ...ingredient, kind, itemKey: "", ingredientName: "", substitutes: [], appliesTo: "semua" }
           : ingredient
       ),
     }));
   };
 
-  // What the recipe search did not find: a bahan baku that is not a Bahan
-  // Resep, or a bahan that does not exist yet (Buat → Stok Bahan, see
-  // onCreateIngredient; the menu form is left).
+  // What the recipe search did not find: a bahan that does not exist yet
+  // (Buat → Stok Bahan, see onCreateIngredient; the menu form is left).
   const ingredientNotFound = (kind) => (term) => {
-    const key = term.toLowerCase();
-    const existing =
-      key &&
-      stockItems.find(
-        (stockItem) =>
-          kindOfKey(stockItem.key) === kind && String(stockItem.name).trim().toLowerCase() === key
-      );
-    if (existing && existing.isRecipeIngredient === false) {
-      return { message: `${existing.name} bukan Bahan Resep. Ubah di Stok Bahan → Bahan Baku → Edit.` };
-    }
     const label = kind === "semi" ? "Bahan Olahan" : "Bahan Baku";
     return {
-      message: key ? `${label} "${term}" tidak ada.` : `Belum ada ${label.toLowerCase()}.`,
+      message: term ? `${label} "${term}" tidak ada.` : `Belum ada ${label.toLowerCase()}.`,
       action: onCreateIngredient && `Buat ${label}`,
       onAction: onCreateIngredient && (() => onCreateIngredient(kind, term)),
     };
   };
 
+  // A new line is used on every order (Dipakai saat: Semua).
   const addMenuIngredientField = () => {
     setMenuForm((current) => ({
       ...current,
       ingredients: [
         ...current.ingredients,
         {
+          appliesTo: "semua",
           kind: "raw",
           itemKey: "",
           ingredientName: "",
@@ -1140,6 +1158,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
         return {
           ...item,
           quantity: roundRecipeQuantity(ingredient.quantity),
+          appliesTo: item.semiItemId ? "semua" : appliesToOf(ingredient),
           note: ingredient.note.trim(),
           ...(item.semiItemId && { substitutes: substitutesOf(item.semiItemId, ingredient.substitutes) }),
         };
@@ -1400,6 +1419,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
         const itemKey = getIngredientKey(ingredient);
 
         return {
+          appliesTo: appliesToOf(ingredient),
           kind: kindOfKey(itemKey),
           itemKey,
           ingredientName: ingredient.ingredientName || ingredient.name || "",
@@ -1702,6 +1722,16 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                 >
                   Tambah Category
                 </button>
+                {canManage && (
+                  <button
+                    type="button"
+                    aria-pressed={isStickerCategoriesOpen}
+                    onClick={() => setIsStickerCategoriesOpen((open) => !open)}
+                    className="rounded-lg bg-[#333] px-4 py-2 text-sm font-bold text-[#f5f5f5] hover:bg-[#3a3a3a]"
+                  >
+                    Kategori Stiker
+                  </button>
+                )}
                 <input
                   value={categorySearch}
                   onChange={(event) => setCategorySearch(event.target.value)}
@@ -1814,6 +1844,8 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
               </table>
             </div>
           </div>
+          {/* Which categories get a cup sticker each (was Pengaturan → Stiker). */}
+          {canManage && isStickerCategoriesOpen && <StickerCategorySettings />}
         </div>
       )}
 
@@ -2036,7 +2068,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                 </span>
                 <button
                   type="button"
-                  onClick={addMenuIngredientField}
+                  onClick={() => addMenuIngredientField()}
                   className="rounded-md bg-[#333] px-3 py-1 text-xs font-bold text-[#f5f5f5]"
                 >
                   Tambah
@@ -2098,6 +2130,14 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                           className="min-w-0 rounded-lg bg-[#262626] px-3 py-3 text-sm font-semibold text-[#f5f5f5] outline-none disabled:opacity-100"
                         />
                       </div>
+                      {!isSemi && (
+                        <div className="mt-2">
+                          <ServiceScopeToggle
+                            value={appliesToOf(ingredient)}
+                            onChange={(scope) => updateMenuIngredient(index, "appliesTo", scope)}
+                          />
+                        </div>
+                      )}
                       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_84px_minmax(0,0.8fr)_42px]">
                         <input
                           value={ingredient.quantity}
@@ -2215,9 +2255,20 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                 })}
               </div>
               <p className="mt-2 text-xs text-[#777]">
-                Boleh kosong. Dipakai sebagai catatan resep dan pengurangan stok otomatis. Bahan baku yang
-                muncul hanya yang bertanda Bahan Resep di Stok Bahan → Bahan Baku.
+                Boleh kosong. Dipakai sebagai catatan resep dan pengurangan stok otomatis.
               </p>
+              <div aria-label="Ringkasan HPP" className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-[#262626] p-3 text-sm">
+                {[
+                  ["Harga jual", parseMoneyInput(menuForm.regularPrice), "text-[#f5f5f5]"],
+                  ["HPP Dine In", autoHppCost, "text-amber-200"],
+                  ["HPP Take Away", roundMoney(autoTakeAwayCostTotal), "text-amber-200"],
+                ].map(([label, value, color]) => (
+                  <div key={label}>
+                    <span className="block text-xs text-[#ababab]">{label}</span>
+                    <span className={`font-bold ${color}`}>{formatCurrency(value)}</span>
+                  </div>
+                ))}
+              </div>
             </div>
             )}
             {isRewardMenuForm ? (
@@ -2574,6 +2625,15 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                 >
                   Tambah Menu
                 </button>
+                {canManage && (
+                  <button
+                    type="button"
+                    onClick={() => setIsServiceBulkOpen(true)}
+                    className="rounded-lg bg-[#333] px-4 py-2 text-sm font-bold text-[#f5f5f5] hover:bg-[#3a3a3a]"
+                  >
+                    Tambah ke banyak menu
+                  </button>
+                )}
                 <div className="min-w-[210px]">
                   <CreatableSelect2
                     options={menuCategoryFilterOptions}
@@ -2603,7 +2663,7 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                     <th className="p-3">Harga Online</th>
                     <th className="p-3">HPP</th>
                     <th className="p-3">Untung Kotor</th>
-                    <th className="p-3" title="(Harga reguler − HPP) ÷ Harga reguler">Persentase Keuntungan</th>
+                    <th className="p-3" title="(Harga − HPP) ÷ Harga, untuk harga reguler dan harga online">Persentase Keuntungan</th>
                     <th className="p-3 text-center">Status</th>
                     {canManage && <th className="p-3 text-center">Aksi</th>}
                   </tr>
@@ -2650,6 +2710,11 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                       <td className="p-4 text-sm font-semibold text-amber-200">
                         {/* A package's HPP is counted per sale from its menus. */}
                         {isPackageMenu(item) ? "-" : formatCurrency(item.hppCost || item.hpp || 0)}
+                        {!isPackageMenu(item) && takeAwayHppOf(item) !== Number(item.hppCost || item.hpp || 0) && (
+                          <span className="mt-1 block whitespace-nowrap text-xs font-normal text-[#ababab]">
+                            Take Away: {formatCurrency(takeAwayHppOf(item))}
+                          </span>
+                        )}
                         {/* With a Pilihan of its bahan olahan (Nasi Daun Jeruk). */}
                         {(item.ingredientChoices || []).flatMap((choice) =>
                           choice.options.map((option) => (
@@ -2668,12 +2733,26 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
                       </td>
                       <td className="p-4 text-sm font-semibold">
                         {(() => {
-                          const margin = marginOf(item);
-                          if (margin === null) return <span className="text-[#ababab]">-</span>;
+                          const margin = marginOf(item, item.regularPrice ?? item.price);
+                          const onlineMargin = marginOf(item, item.onlinePrice, takeAwayHppOf);
                           return (
-                            <span className={margin < 0 ? "text-red-300" : "text-emerald-200"} title={`${formatPercent(margin)} dari harga jual`}>
-                              {formatPercent(margin)}
-                            </span>
+                            <>
+                              {margin === null ? (
+                                <span className="text-[#ababab]">-</span>
+                              ) : (
+                                <span className={margin < 0 ? "text-red-300" : "text-emerald-200"} title={`${formatPercent(margin)} dari harga jual`}>
+                                  {formatPercent(margin)}
+                                </span>
+                              )}
+                              {onlineMargin !== null && (
+                                <span
+                                  className={`mt-1 block whitespace-nowrap text-xs ${onlineMargin < 0 ? "text-red-300" : "text-sky-200"}`}
+                                  title={`${formatPercent(onlineMargin)} dari harga online, sebelum potongan platform`}
+                                >
+                                  Online {formatPercent(onlineMargin)}
+                                </span>
+                              )}
+                            </>
                           );
                         })()}
                       </td>
@@ -2753,6 +2832,17 @@ const MenuManagement = ({ onCreateIngredient, renderPromoHeader = null, canManag
       )}
 
       {salesMenu && <PromoSalesDialog menu={salesMenu} onClose={closeSalesDialog} />}
+      {isServiceBulkOpen && (
+        <ServiceIngredientBulkDialog
+          menus={menuItems.filter((item) => !isPromoMenu(item))}
+          categories={categories.filter((category) => !category.isBundle)}
+          options={ingredientOptionsByKind.raw}
+          findItem={findIngredientItem}
+          isSaving={serviceLinesMutation.isPending}
+          onClose={() => setIsServiceBulkOpen(false)}
+          onSubmit={(data) => serviceLinesMutation.mutate(data)}
+        />
+      )}
 
       {menuPendingDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
