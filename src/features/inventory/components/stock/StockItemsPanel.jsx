@@ -1,49 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import ActionMenu from "../../../../shared/ui/ActionMenu";
-import InfoTip from "../../../../shared/ui/InfoTip";
 import { formatDayMonth } from "../../../../shared/lib/dates";
 import { costDisplay, currency, quantityDisplay } from "../../utils/format";
 import {
-  RECIPE_USE_FILTERS,
   STOCK_PAGE_SIZE,
   STOCK_STATUS_CLASS_NAMES,
-  filterByRecipeUse,
   filterStockItems,
   getMerkNamesByStockItem,
-  isRecipeIngredient,
 } from "../../utils/stockItems";
-
-// More names than this go in two columns, in a wider tooltip.
-const LONG_LIST = 8;
-
-const UsageList = ({ title, names }) => (
-  <div className="mt-1 first:mt-0">
-    <p className="text-[#ababab]">
-      {title} ({names.length})
-    </p>
-    <ul className={`mt-1 list-disc pl-4 ${names.length > LONG_LIST ? "columns-2 gap-x-6" : ""}`}>
-      {names.map((name) => (
-        <li key={name}>{name}</li>
-      ))}
-    </ul>
-  </div>
-);
-
-// The ⓘ by a bahan's name: the menus and bahan olahan whose recipe uses it
-// (usage is undefined while the list loads).
-const UsageInfo = ({ name, usage, isLoading }) => {
-  const menus = usage?.menus || [];
-  const semiItems = usage?.semiItems || [];
-  const isLong = Math.max(menus.length, semiItems.length) > LONG_LIST;
-
-  return (
-    <InfoTip label={name} width={isLong ? 384 : 256}>
-      {isLoading ? "Memuat..." : !menus.length && !semiItems.length && "Belum dipakai di menu."}
-      {menus.length > 0 && <UsageList title="Dipakai di menu" names={menus} />}
-      {semiItems.length > 0 && <UsageList title="Dipakai di bahan olahan" names={semiItems} />}
-    </InfoTip>
-  );
-};
+import UsageInfo from "./UsageInfo";
 
 const pagerButtonClass =
   "rounded-lg bg-[#262626] px-3 py-2 font-semibold text-[#f5f5f5] disabled:cursor-not-allowed disabled:opacity-40";
@@ -56,7 +21,7 @@ const pagerButtonClass =
 // Catat Masak (lastUsed, GET /api/stock-item/usage/last); that date and the
 // "⋮" Riwayat Pakai (onShowUsage) open its last 5 days of use. A row's actions
 // sit behind its "⋮": staff adjust a bahan with Penyesuaian Stok (Buang or
-// Stock Opname; not those with Bebas Stok); admins Edit it (Bahan Resep is set there) or
+// Stock Opname; not those with Bebas Stok); admins Edit it or
 // Hapus it; "Ubah" only shows when onEditCogs is given. Riwayat Kerugian opens
 // the write-offs and Riwayat Opname the counts. Tambah Bahan (onAdd, admins)
 // adds a bahan without stock.
@@ -78,7 +43,6 @@ const StockItemsPanel = ({
   onEdit,
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
-  const [recipeUse, setRecipeUse] = useState("all");
   const itemsWithMerk = useMemo(() => {
     const merkNames = getMerkNamesByStockItem(merks, stockItems);
     return stockItems.map((item) => ({ ...item, merk: merkNames.get(String(item.id || item._id)) || "" }));
@@ -91,10 +55,7 @@ const StockItemsPanel = ({
     () => new Map((lastUsed || []).map((entry) => [String(entry.stockItemId), entry.date])),
     [lastUsed]
   );
-  const filteredItems = useMemo(
-    () => filterByRecipeUse(filterStockItems(itemsWithMerk, searchQuery), recipeUse),
-    [itemsWithMerk, searchQuery, recipeUse]
-  );
+  const filteredItems = useMemo(() => filterStockItems(itemsWithMerk, searchQuery), [itemsWithMerk, searchQuery]);
   const totalPages = Math.max(Math.ceil(filteredItems.length / STOCK_PAGE_SIZE), 1);
   const paginatedItems = useMemo(() => {
     const startIndex = (currentPage - 1) * STOCK_PAGE_SIZE;
@@ -103,7 +64,7 @@ const StockItemsPanel = ({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, recipeUse]);
+  }, [searchQuery]);
 
   useEffect(() => {
     if (currentPage > totalPages) setCurrentPage(totalPages);
@@ -147,24 +108,6 @@ const StockItemsPanel = ({
             </button>
           )}
         </div>
-      </div>
-
-      <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Filter Bahan Resep">
-        {RECIPE_USE_FILTERS.map((filter) => (
-          <button
-            key={filter.key}
-            type="button"
-            onClick={() => setRecipeUse(filter.key)}
-            aria-pressed={recipeUse === filter.key}
-            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-              recipeUse === filter.key
-                ? "bg-[#a79981] text-[#101010]"
-                : "bg-[#262626] text-[#ababab] hover:bg-[#2f2f2f] hover:text-[#f5f5f5]"
-            }`}
-          >
-            {filter.label}
-          </button>
-        ))}
       </div>
 
       <div className="overflow-x-auto">
@@ -224,16 +167,9 @@ const StockItemsPanel = ({
                   </span>
                 </td>
                 <td className="p-4 text-right">
-                  {/* Not a Bahan Resep: never in an HPP, so no COGS. */}
-                  {isRecipeIngredient(item) ? (
-                    <span className="whitespace-nowrap font-semibold text-[#f6d365]">
-                      {costDisplay(item.averageCost, item.unit)}
-                    </span>
-                  ) : (
-                    <span className="text-[#ababab]" title="Bukan Bahan Resep">
-                      -
-                    </span>
-                  )}
+                  <span className="whitespace-nowrap font-semibold text-[#f6d365]">
+                    {costDisplay(item.averageCost, item.unit)}
+                  </span>
                 </td>
                 <td className="p-4 text-center">{item.isUnlimited ? "-" : quantityDisplay(item.minimumStock)}</td>
                 <td className="p-4 text-center">

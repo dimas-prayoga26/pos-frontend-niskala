@@ -9,10 +9,6 @@ import { areConvertible, convertQuantity, isSameUnit } from "../../utils/units";
 
 const inputClass =
   "w-full rounded-lg border border-[#555] bg-[#1f1f1f] px-3 py-2 text-[#f5f5f5] outline-none focus:border-[#d6c7ae]";
-const toggleClass = (active) =>
-  `flex-1 rounded-md px-3 py-2 text-sm font-bold transition ${
-    active ? "bg-[#a79981] text-[#101010]" : "text-[#ababab] hover:bg-[#333] hover:text-white"
-  }`;
 
 // The server refuses a Konversi Satuan above this (stock.repository).
 const MAX_UNIT_FACTOR = 1000000;
@@ -31,7 +27,6 @@ const formatFactor = (value) => Number(value).toLocaleString("id-ID", { maximumF
 
 // Tambah Bahan on Bahan Baku: only the bahan itself (stok 0, COGS from its
 // first Belanja). The name of a hidden bahan brings that bahan back.
-// recipeOnly (made for a bahan olahan): always a Bahan Resep.
 // With item it is Edit Bahan: stok and COGS stay. A new satuan converts the
 // bahan (stok, minimum, COGS, resep); 1 old unit = how many new is asked
 // unless the server converts the pair itself (kg and gr). The minimum then
@@ -43,7 +38,6 @@ const StockItemDialog = ({
   stockItems,
   merks,
   initialName = "",
-  recipeOnly = false,
   onSave,
   onCancel,
   isSaving,
@@ -56,7 +50,6 @@ const StockItemDialog = ({
     category: item?.category ?? "",
     unit: item?.unit ?? "gr",
     minimumStock: item ? minimumInput(item.minimumStock) : "",
-    isRecipeIngredient: item ? Boolean(item.isRecipeIngredient) : true,
     unitFactor: "",
   }));
   const [minimumTouched, setMinimumTouched] = useState(false);
@@ -130,7 +123,6 @@ const StockItemDialog = ({
         category: form.category,
         unit: form.unit,
         minimumStock,
-        isRecipeIngredient: form.isRecipeIngredient,
         ...(unitChanged && !autoConverted && { unitFactor }),
       });
       return;
@@ -143,7 +135,6 @@ const StockItemDialog = ({
       unit: form.unit,
       stock: 0,
       minimumStock,
-      isRecipeIngredient: recipeOnly || form.isRecipeIngredient,
     });
   };
 
@@ -238,7 +229,7 @@ const StockItemDialog = ({
           </div>
         )}
 
-        <label className={`${recipeOnly ? "mb-5" : "mb-3"} block`}>
+        <label className="mb-5 block">
           <span className="mb-1 block text-sm font-semibold">Minimum Stok <OptionalTag /></span>
           <input
             type="text"
@@ -252,25 +243,6 @@ const StockItemDialog = ({
             placeholder={`0 ${form.unit}`}
           />
         </label>
-
-        {!recipeOnly && (
-          <div className="mb-5">
-            <span className="mb-1 block text-sm font-semibold">Bahan Resep</span>
-            <div className="flex gap-2 rounded-lg bg-[#1f1f1f] p-1" role="group" aria-label="Bahan Resep">
-              {[true, false].map((value) => (
-                <button
-                  key={String(value)}
-                  type="button"
-                  aria-pressed={form.isRecipeIngredient === value}
-                  onClick={() => setField("isRecipeIngredient", value)}
-                  className={toggleClass(form.isRecipeIngredient === value)}
-                >
-                  {value ? "Ya" : "Tidak"}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         <div className="flex justify-end gap-3">
           <button

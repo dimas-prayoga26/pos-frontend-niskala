@@ -7,9 +7,8 @@ const SOON_CARD_CLASS =
 const SOON_CARDS = 3;
 
 // Four cards above the Bahan Baku table, laid out like Rekap Old. The first
-// is the Nilai Asset of every bahan baku (Bahan Resep and Bukan Resep; the
-// search and filter do not change it); the other three say "Segera hadir"
-// until they get a figure.
+// is the Nilai Asset of every bahan baku (the search does not change it); the
+// other three say "Segera hadir" until they get a figure.
 const StockSummaryCards = ({ stockItems }) => (
   <section aria-label="Ringkasan Bahan Baku" className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
     <div className={CARD_CLASS}>

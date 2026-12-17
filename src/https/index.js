@@ -217,8 +217,6 @@ export const updateStockItem = ({ stockItemId, ...stockItemData }) =>
   axiosWrapper.put(`/api/stock-item/${stockItemId}`, stockItemData);
 export const updateStockCogs = ({ stockItemId, ...data }) =>
   axiosWrapper.patch(`/api/stock-item/${stockItemId}/cogs`, data);
-export const updateStockRecipeUse = ({ stockItemId, isRecipeIngredient }) =>
-  axiosWrapper.patch(`/api/stock-item/${stockItemId}/recipe-use`, { isRecipeIngredient });
 // Konversi Satuan: 1 old unit = factor new units (1 galon = 19000 ml).
 export const updateStockUnit = ({ stockItemId, unit, factor }) =>
   axiosWrapper.patch(`/api/stock-item/${stockItemId}/unit`, { unit, factor });
@@ -226,6 +224,8 @@ export const deleteStockItem = (stockItemId) =>
   axiosWrapper.delete(`/api/stock-item/${stockItemId}`);
 // Bahan olahan (stock_semi_items) and their cooking ("Catat Masak").
 export const getSemiItems = () => axiosWrapper.get("/api/stock-item/semi");
+// Per bahan olahan, the menus using it and those offering it as a pengganti.
+export const getSemiItemUsage = () => axiosWrapper.get("/api/stock-item/semi/usage");
 export const addSemiItem = (data) => axiosWrapper.post("/api/stock-item/semi", data);
 export const updateSemiItem = ({ semiItemId, ...data }) =>
   axiosWrapper.put(`/api/stock-item/semi/${semiItemId}`, data);

@@ -18,9 +18,8 @@ const StatCard = ({ label, children, valueClassName = "" }) => (
 // Purchase history and activity log of one item. costLabel names the moving
 // average: COGS for bahan baku, Harga Rata-rata for barang Lainnya (never in
 // HPP). showStock false (barang Lainnya that are spent, e.g. wifi): what was
-// bought and spent instead of stok and nilai asset. showCost false (also a
-// bahan baku that is not a Bahan Resep): no COGS card or column. Escape or a
-// backdrop click closes it.
+// bought and spent instead of stok, nilai asset and harga rata-rata. Escape or
+// a backdrop click closes it.
 const PurchaseHistoryDialog = ({
   group,
   isAdmin,
@@ -32,13 +31,11 @@ const PurchaseHistoryDialog = ({
   showUnits = true,
   costLabel = "COGS",
   showStock = true,
-  showCost = true,
 }) => {
   const [tab, setTab] = useState("history");
   // Barang Lainnya (showUnits false) are counted per piece.
   const qty = (value, unit) => quantityDisplay(value, showUnits ? unit : "");
   const cost = (value, unit) => (showUnits ? costDisplay(value, unit) : currency(value));
-  const withCost = showStock && showCost;
   const bought = group.histories.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
   const spent = group.histories.reduce((sum, item) => sum + Number(item.total || 0), 0);
 
@@ -82,8 +79,6 @@ const PurchaseHistoryDialog = ({
             <p className="mt-1 text-sm text-[#ababab]">
               {group.purchaseCount} history pembelian
               {group.category && ` · ${group.category}`}
-              {/* Why a bahan baku shows no COGS. */}
-              {showUnits && showStock && !showCost && " · Bukan Bahan Resep"}
             </p>
           </div>
           <button
@@ -95,7 +90,7 @@ const PurchaseHistoryDialog = ({
             Tutup
           </button>
         </div>
-        <div className={`mb-4 grid grid-cols-1 gap-2 text-sm ${withCost ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+        <div className={`mb-4 grid grid-cols-1 gap-2 text-sm ${showStock ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
           {showStock ? (
             <>
               <StatCard label="Stok Sekarang">
@@ -109,7 +104,7 @@ const PurchaseHistoryDialog = ({
               <StatCard label="Total Belanja">{currency(spent)}</StatCard>
             </>
           )}
-          {withCost && (
+          {showStock && (
             <StatCard label={`${costLabel} Sekarang`} valueClassName="text-[#f6d365]">
               {cost(group.averageCost, group.stockUnit)}
             </StatCard>
@@ -136,7 +131,7 @@ const PurchaseHistoryDialog = ({
                   <th className="p-2 text-right">{showUnits ? "Harga Satuan" : "Harga per Barang"}</th>
                   <th className="p-2 text-right">Jumlah</th>
                   {showStock && <th className="p-2 text-right">Masuk Stok</th>}
-                  {withCost && <th className="p-2 text-right">{costLabel} Setelah</th>}
+                  {showStock && <th className="p-2 text-right">{costLabel} Setelah</th>}
                   {isAdmin && <th className="p-2 text-right">Aksi</th>}
                 </tr>
               </thead>
@@ -178,7 +173,7 @@ const PurchaseHistoryDialog = ({
                         {item.stockQuantity == null ? "-" : qty(item.stockQuantity, item.stockUnit)}
                       </td>
                     )}
-                    {withCost && (
+                    {showStock && (
                       <td className="p-2 text-right">
                         {cost(item.stockAverageCost, item.stockUnit)}
                         <p className="text-xs text-[#ababab]">Nilai: {currency(item.stockValueAfter)}</p>

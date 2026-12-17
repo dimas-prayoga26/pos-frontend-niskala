@@ -9,26 +9,10 @@ export const STOCK_STATUS_CLASS_NAMES = {
   AMAN: "bg-[#2e4a40] text-green-400",
 };
 
-// Bahan Resep: the bahan baku offered in the recipe editors (menu resep and
-// bahan olahan). Older payloads without the flag count as bahan resep.
-export const isRecipeIngredient = (item) => item?.isRecipeIngredient !== false;
-
-// Nilai Asset of every bahan baku, Bahan Resep and Bukan Resep alike (a
-// Bebas Stok bahan shows no asset value, so it adds none).
+// Nilai Asset of every bahan baku (a Bebas Stok bahan shows no asset value, so
+// it adds none).
 export const getStockValueTotal = (items = []) =>
   items.reduce((total, item) => (item.isUnlimited ? total : total + Number(item.stockValue || 0)), 0);
-
-export const RECIPE_USE_FILTERS = [
-  { key: "all", label: "Semua" },
-  { key: "recipe", label: "Bahan Resep" },
-  { key: "other", label: "Bukan Resep" },
-];
-
-export const filterByRecipeUse = (stockItems, filterKey) => {
-  if (filterKey === "recipe") return stockItems.filter(isRecipeIngredient);
-  if (filterKey === "other") return stockItems.filter((item) => !isRecipeIngredient(item));
-  return stockItems;
-};
 
 // Merk per bahan baku, by name: its own merk (Tambah / Edit Bahan, merkName
 // of stockItems) first, then the merk its posted belanja were bought in (GET

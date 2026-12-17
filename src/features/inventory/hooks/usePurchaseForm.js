@@ -3,9 +3,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
 import { getJakartaDateKey } from "../../../shared/lib/dates";
 import { signedCurrency } from "../utils/format";
-import { DEFAULT_TAX_PERCENT, computeNotaTotals, parsePercent } from "../utils/notaTotals";
-import { PURCHASE_KINDS } from "../utils/purchaseKinds";
-import { isRecipeIngredient } from "../utils/stockItems";
+import { splitNota, sumNotaTotals } from "../utils/notaParts";
+import { DEFAULT_TAX_PERCENT, parsePercent } from "../utils/notaTotals";
+import { CATEGORY_OPTIONS, PURCHASE_CATEGORIES, PURCHASE_KINDS, RAW_CATEGORY, kindKeyOfCategory } from "../utils/purchaseKinds";
 import useMerkOptions from "./useMerkOptions";
 import {
   MAX_RECEIPTS_PER_PURCHASE,
@@ -20,18 +20,15 @@ import {
   buildPurchasePayload,
   createRequestId,
   isPurchaseFormComplete,
-  lineTotal,
   parseShoppingQuantity,
   purchaseUnitForStockUnit,
 } from "../utils/shopping";
 
 const NO_ITEMS = [];
 
-// paymentSourceId "" means the first active source (Kasir (Tunai)). kind is
-// the Jenis Belanja (PURCHASE_KINDS): bahan baku or perlengkapan. The footer
+// paymentSourceId "" means the first active source (Kasir (Tunai)). The footer
 // (Ringkasan) holds ongkir, Diskon Nota (Rp or %) and PPN.
 const initialForm = () => ({
-  kind: "raw",
   date: getJakartaDateKey(),
   suplierId: "",
   paymentSourceId: "",
@@ -49,15 +46,8 @@ const toOptions = (items, extras, toOption) =>
 
 const draftItemId = (name) => `draft:${name.toLowerCase()}`;
 
-const findOrDraft = (options, extras, setExtras, name, unit) => {
-  const existing = options.find((item) => item.text.toLowerCase() === name.toLowerCase());
-
-  if (existing) return existing;
-
-  const created = { id: draftItemId(name), name, ...(unit !== undefined && { unit }) };
-  setExtras((current) => [...current.filter((item) => item.id !== created.id), created]);
-  return { id: created.id, text: created.name, ...(unit !== undefined && { unit }) };
-};
+const findByName = (options, name) => options.find((item) => item.text.toLowerCase() === name.toLowerCase());
+const isNewItem = (itemId) => String(itemId).startsWith("draft:");
 
 // Footer values as the API takes them; PPN only when the supplier charges it.
 const footerOf = (form) => ({
@@ -67,9 +57,10 @@ const footerOf = (form) => ({
   taxPercent: form.taxEnabled ? parsePercent(form.taxPercent) : 0,
 });
 
-// State of the "Tambah Belanja" form, for both Jenis Belanja. It lives
-// in the parent so a closed form keeps its draft until it is saved or the page
-// reloads. A saved draft nota (Simpan Draft) can be opened again with
+// State of the "Tambah Belanja" form. Each line picks its Kategori first
+// (Bahan Baku, or a kategori Lainnya), and bahan baku and barang Lainnya are
+// saved as separate nota (splitNota). It lives in the parent so a closed form
+// keeps its draft until it is saved or the page reloads. A saved draft nota (Simpan Draft) can be opened again with
 // loadDraft; only admins post (Simpan & Posting). initialItems ({ stockItemId,
 // unit }): bahan baku the form starts with, one line each. merks: the saved
 // merk, offered on every line (useMerkOptions).
@@ -104,7 +95,8 @@ const usePurchaseForm = ({
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
   // Same payload => same requestId, so a retried save cannot add stock twice.
-  const submission = useRef(null);
+  // One per kind of nota: { raw: { signature, id }, supply: { signature, id } }.
+  const submissions = useRef({});
   const receiptsRef = useRef(receipts);
   receiptsRef.current = receipts;
 
@@ -118,7 +110,6 @@ const usePurchaseForm = ({
     }),
     [rawForm, paymentSources]
   );
-  const kind = PURCHASE_KINDS[form.kind] || PURCHASE_KINDS.raw;
   const selectedSource = paymentSources.find(
     (source) => String(source.id) === String(form.paymentSourceId)
   );
@@ -132,51 +123,69 @@ const usePurchaseForm = ({
       })),
     [paymentSources]
   );
-  const totals = computeNotaTotals(rows.map(lineTotal), footerOf(form));
+  // The nota this belanja is saved as: one, or two with bahan baku and barang
+  // Lainnya together.
+  const notaParts = splitNota(rows, footerOf(form));
+  const totals = sumNotaTotals(notaParts);
 
   const supplierOptions = useMemo(
     () => toOptions(suppliers, extraSuppliers, (item) => ({ id: item.id, text: item.name })),
     [suppliers, extraSuppliers]
   );
-  const allItemOptions = useMemo(
-    () =>
-      toOptions(kind.key === "supply" ? supplyItems : stockItems, extraItems, (item) => ({
-        id: item.id,
-        text: item.name,
-        unit: item.unit,
-        ...(item.category && { category: item.category }),
-      })),
-    [kind.key, stockItems, supplyItems, extraItems]
-  );
-  // Every item, flat (to look one up by id).
-  const itemOptions = allItemOptions;
-  // The Nama Barang list. Bahan Baku is picked, never made here (a new bahan
-  // is added in Stok Bahan first): Bahan Resep, then the Bukan Resep ones in
-  // their own group. Lainnya makes a new barang from a typed name (createItem).
+  // Every barang by kind of nota, each with its kategori.
+  const itemOptions = useMemo(() => {
+    const extrasOf = (kindKey) => extraItems.filter((item) => kindKeyOfCategory(item.category) === kindKey);
+    const toItem = (item, category) => ({ id: item.id, text: item.name, unit: item.unit, category });
+    return {
+      raw: toOptions(stockItems, extrasOf("raw"), (item) => toItem(item, RAW_CATEGORY)),
+      supply: toOptions(supplyItems, extrasOf("supply"), (item) => toItem(item, item.category || "")),
+    };
+  }, [stockItems, supplyItems, extraItems]);
+  // The Nama Barang list of each kategori. Bahan Baku is picked, never made here
+  // (a new bahan is added in Stok Bahan first). A kategori Lainnya lists its
+  // own barang and makes a new one from a typed name (createItem).
   const itemChoices = useMemo(() => {
-    if (kind.key === "supply") return allItemOptions;
-    const notRecipe = new Set(
-      stockItems.filter((item) => !isRecipeIngredient(item)).map((item) => String(item.id))
-    );
-    if (!notRecipe.size) return allItemOptions;
-    return [
-      ...allItemOptions.filter((option) => !notRecipe.has(String(option.id))),
-      { text: "Bukan Resep", children: allItemOptions.filter((option) => notRecipe.has(String(option.id))) },
-    ];
-  }, [kind.key, allItemOptions, stockItems]);
-
-  // Items differ per Jenis Belanja, so switching starts the item lines over;
-  // the nota (tanggal, toko, pembayaran, catatan, bukti) stays.
-  const changeKind = (nextKind) => {
-    if (nextKind === form.kind || editingDraft) return;
-    setForm((current) => ({ ...current, kind: nextKind }));
-    setRows([blankRow()]);
-    setExtraItems([]);
-  };
+    const choicesOf = (category) =>
+      category === RAW_CATEGORY
+        ? itemOptions.raw
+        : itemOptions.supply.filter((option) => !option.category || option.category === category);
+    return Object.fromEntries(PURCHASE_CATEGORIES.map((category) => [category, choicesOf(category)]));
+  }, [itemOptions]);
+  const itemChoicesOf = (row) => itemChoices[row.category] || itemOptions.supply;
+  const itemOf = (row) =>
+    itemOptions[kindKeyOfCategory(row.category)].find((item) => String(item.id) === String(row.stockItemId));
 
   const updateRow = (key, patch) =>
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
-  const addRow = () => setRows((current) => [...current, blankRow()]);
+  // Each kategori has its own barang, so another kategori starts the Nama Barang
+  // over; a new name typed under a kategori Lainnya moves along with it.
+  const changeCategory = (row, category) => {
+    if (!category || category === row.category) return;
+    const sameKind = kindKeyOfCategory(category) === kindKeyOfCategory(row.category);
+    if (sameKind && isNewItem(row.stockItemId)) {
+      setExtraItems((current) => current.map((item) => (item.id === row.stockItemId ? { ...item, category } : item)));
+      setRows((current) => current.map((line) => (line.stockItemId === row.stockItemId ? { ...line, category } : line)));
+      return;
+    }
+    updateRow(row.key, {
+      category,
+      stockItemId: "",
+      merkId: "",
+      unit: "",
+      packSize: "",
+      packUnit: "",
+      // Gramasi and Qty are not the same count.
+      ...(!sameKind && { quantity: "" }),
+    });
+  };
+  // A barang brings its own kategori: one typed under another kategori moves the line there.
+  const selectItem = (row, option) =>
+    updateRow(row.key, {
+      stockItemId: option?.id || "",
+      unit: purchaseUnitForStockUnit(option?.unit),
+      category: option?.category || row.category,
+    });
+  const addRow = () => setRows((current) => [...current, blankRow(current[current.length - 1]?.category)]);
   const removeRow = (key) => setRows((current) => current.filter((item) => item.key !== key));
 
   // Bukti already saved on the draft being changed: shown in the form and
@@ -236,7 +245,7 @@ const usePurchaseForm = ({
     receiptsRef.current.forEach(revokeReceipt);
     setReceipts([]);
     setEditingDraft(null);
-    submission.current = null;
+    submissions.current = {};
   };
 
   // Opens a saved draft nota in the form; new item names come back as "draft:" options.
@@ -247,10 +256,16 @@ const usePurchaseForm = ({
     setReceipts([]);
     setExtraSuppliers([]);
     merk.remember(draft.items);
-    setExtraItems(newNames.map((item) => ({ id: draftItemId(item.itemName), name: item.itemName, unit: "" })));
+    // A line shows the kategori its barang has now.
+    const categoryOf = (item) =>
+      draftKind.key === "raw"
+        ? RAW_CATEGORY
+        : supplyItems.find((saved) => saved.id === item.supplyItemId)?.category || item.category || "";
+    setExtraItems(
+      newNames.map((item) => ({ id: draftItemId(item.itemName), name: item.itemName, unit: "", category: categoryOf(item) }))
+    );
     setForm({
       ...initialForm(),
-      kind: draftKind.key,
       date: String(draft.date).slice(0, 10),
       suplierId: draft.suplierId,
       paymentSourceId: draft.paymentSourceId || "",
@@ -263,10 +278,9 @@ const usePurchaseForm = ({
     });
     setRows(
       draft.items.map((item) => ({
-        ...blankRow(),
+        ...blankRow(categoryOf(item)),
         stockItemId: item[draftKind.itemIdKey] || draftItemId(item.itemName),
         merkId: item.merkId || "",
-        category: item.category || "",
         quantity: String(item.quantity),
         unit: item.unit,
         packSize: item.packSize ? String(item.packSize) : "",
@@ -275,12 +289,72 @@ const usePurchaseForm = ({
       }))
     );
     setEditingDraft({ id: draft.id, kind: draftKind.key, attachments: draft.attachments || [] });
-    submission.current = null;
+    submissions.current = {};
   };
 
-  const createSupplier = (name) =>
-    findOrDraft(supplierOptions, extraSuppliers, setExtraSuppliers, name);
-  const createItem = (name) => findOrDraft(allItemOptions, extraItems, setExtraItems, name, "");
+  const createSupplier = (name) => {
+    const existing = findByName(supplierOptions, name);
+    if (existing) return existing;
+    const created = { id: draftItemId(name), name };
+    setExtraSuppliers((current) => [...current.filter((item) => item.id !== created.id), created]);
+    return { id: created.id, text: name };
+  };
+  // A name typed under a kategori Lainnya. One that another kategori (or Bahan
+  // Baku) already has is that barang: the line moves to its kategori, as a name
+  // exists only once. A draft keeps to its own kind of nota.
+  const createItem = (name, category) => {
+    const kindKey = kindKeyOfCategory(category);
+    const existing =
+      findByName(itemOptions[kindKey], name) ||
+      (!editingDraft && findByName(itemOptions[kindKey === "raw" ? "supply" : "raw"], name));
+    if (existing) {
+      if (existing.category && existing.category !== category) {
+        enqueueSnackbar(`"${existing.text}" sudah ada di kategori ${existing.category}, jadi kategorinya disesuaikan.`, {
+          variant: "info",
+        });
+      }
+      return existing;
+    }
+    const created = { id: draftItemId(name), name, unit: "", category };
+    setExtraItems((current) => [...current.filter((item) => item.id !== created.id), created]);
+    return { id: created.id, text: name, unit: "", category };
+  };
+
+  // Saves one nota of the belanja, then uploads the bukti to it.
+  const savePart = async ({ kindKey, rows: lines, footer }, status) => {
+    const kind = PURCHASE_KINDS[kindKey];
+    const payload = {
+      ...buildPurchasePayload(form, lines, {
+        extraSuppliers,
+        extraItems,
+        itemIdKey: kind.itemIdKey,
+        merkPayloadOf: merk.payloadOf,
+      }),
+      ...footer,
+      status,
+    };
+    delete payload.taxEnabled;
+    const signature = JSON.stringify(payload);
+
+    if (submissions.current[kindKey]?.signature !== signature) {
+      submissions.current[kindKey] = { signature, id: createRequestId() };
+    }
+
+    const response = editingDraft
+      ? await kind.updateDraft({ id: editingDraft.id, ...payload })
+      : await kind.save({ ...payload, requestId: submissions.current[kindKey].id });
+    const purchaseId = response?.data?.data?.id;
+    let receiptsFailed = false;
+
+    if (receipts.length && purchaseId) {
+      try {
+        await kind.uploadAttachments({ purchaseId, files: receipts.map((receipt) => receipt.file) });
+      } catch {
+        receiptsFailed = true;
+      }
+    }
+    return { kind, purchaseId, receiptsFailed };
+  };
 
   const save = async (status) => {
     if (lock.current || preparingReceipts) return;
@@ -296,9 +370,12 @@ const usePurchaseForm = ({
       return;
     }
 
-    if (!isPurchaseFormComplete(form, rows, { requireUnit: kind.showUnits })) {
+    const incomplete = notaParts.find(
+      (part) => !isPurchaseFormComplete(form, part.rows, { requireUnit: PURCHASE_KINDS[part.kindKey].showUnits })
+    );
+    if (incomplete) {
       enqueueSnackbar(
-        kind.showUnits
+        PURCHASE_KINDS[incomplete.kindKey].showUnits
           ? "Lengkapi toko, barang, gramasi, satuan, dan harga total."
           : "Lengkapi toko, barang, qty, dan harga total.",
         { variant: "error" }
@@ -316,10 +393,7 @@ const usePurchaseForm = ({
       return;
     }
 
-    if (
-      kind.key === "supply" &&
-      rows.some((row) => String(row.stockItemId).startsWith("draft:") && !row.category)
-    ) {
+    if (rows.some((row) => isNewItem(row.stockItemId) && !row.category)) {
       enqueueSnackbar("Pilih kategori untuk barang baru.", { variant: "error" });
       return;
     }
@@ -335,74 +409,82 @@ const usePurchaseForm = ({
       return;
     }
 
-    const payload = {
-      ...buildPurchasePayload(form, rows, {
-        extraSuppliers,
-        extraItems,
-        itemIdKey: kind.itemIdKey,
-        merkPayloadOf: merk.payloadOf,
-      }),
-      ...footer,
-      status,
-    };
-    delete payload.taxEnabled;
-    const signature = JSON.stringify(payload);
-
-    if (!submission.current || submission.current.signature !== signature) {
-      submission.current = { signature, id: createRequestId() };
-    }
-
     lock.current = true;
     setSaving(true);
     try {
-      const response = editingDraft
-        ? await kind.updateDraft({ id: editingDraft.id, ...payload })
-        : await kind.save({ ...payload, requestId: submission.current.id });
-      const purchaseId = response?.data?.data?.id;
-      let receiptsFailed = false;
-
-      if (receipts.length && purchaseId) {
-        try {
-          await kind.uploadAttachments({ purchaseId, files: receipts.map((receipt) => receipt.file) });
-        } catch {
-          receiptsFailed = true;
-        }
+      const saved = [];
+      let failure = null;
+      try {
+        for (const part of notaParts) saved.push(await savePart(part, status));
+      } catch (error) {
+        failure = error;
       }
 
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: [kind.stockKey] }),
-        queryClient.invalidateQueries({ queryKey: [kind.historyKey] }),
-        queryClient.invalidateQueries({ queryKey: ["purchase-drafts"] }),
-        queryClient.invalidateQueries({ queryKey: ["purchase-summary"] }),
-        queryClient.invalidateQueries({ queryKey: ["shopping-suppliers"] }),
-        queryClient.invalidateQueries({ queryKey: ["shopping-merks"] }),
-        queryClient.invalidateQueries({ queryKey: ["payment-sources"] }),
-        queryClient.invalidateQueries({ queryKey: ["payment-source-mutations"] }),
-      ]);
-      enqueueSnackbar(
-        status === "draft"
-          ? "Draft nota tersimpan. Stok dan saldo berubah setelah diposting admin."
-          : kind.key === "supply"
-            ? "Belanja lainnya tersimpan dan stoknya bertambah."
-            : "Belanja tersimpan dan stok berhasil ditambahkan.",
-        { variant: "success" }
-      );
-      if (receiptsFailed) {
-        enqueueSnackbar(
-          `Foto bukti nota gagal diunggah. Tambahkan lagi dari riwayat belanja #${purchaseId}.`,
-          { variant: "warning" }
+      if (saved.length) {
+        await Promise.all(
+          [
+            ...saved.flatMap(({ kind }) => [kind.stockKey, kind.historyKey]),
+            "purchase-drafts",
+            "purchase-summary",
+            "shopping-suppliers",
+            "shopping-merks",
+            "payment-sources",
+            "payment-source-mutations",
+          ].map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
         );
       }
-      // Barang Lainnya: the kategori of the first line, so the history opens on its tab.
-      const firstItem = itemOptions.find((option) => String(option.id) === String(rows[0]?.stockItemId));
-      onSaved(kind.key, status, kind.key === "supply" ? rows[0]?.category || firstItem?.category || "" : "");
-      reset();
-    } catch (error) {
+      saved
+        .filter((part) => part.receiptsFailed)
+        .forEach((part) =>
+          enqueueSnackbar(
+            `Foto bukti nota gagal diunggah. Tambahkan lagi dari riwayat belanja #${part.purchaseId}.`,
+            { variant: "warning" }
+          )
+        );
+
+      if (failure) {
+        const reason =
+          failure?.response?.data?.message ||
+          "Belum mendapat konfirmasi penyimpanan. Coba simpan lagi dengan data yang sama.";
+        if (!saved.length) {
+          enqueueSnackbar(reason, { variant: "error" });
+          return;
+        }
+        // The first nota is in: the form keeps only the lines and the share of
+        // the footer that are not, so saving again cannot record them twice.
+        const [rest] = notaParts.slice(saved.length);
+        setRows(rest.rows);
+        setExtraItems([]);
+        setForm((current) => ({
+          ...current,
+          shippingCost: rest.footer.shippingCost ? String(rest.footer.shippingCost) : "",
+          ...(rest.footer.discountType !== "percent" && {
+            discountValue: rest.footer.discountValue ? String(rest.footer.discountValue) : "",
+          }),
+        }));
+        enqueueSnackbar(
+          `Barang ${saved[0].kind.label} sudah tersimpan (nota #${saved[0].purchaseId}), ${PURCHASE_KINDS[rest.kindKey].label} belum: ${reason}`,
+          { variant: "error" }
+        );
+        return;
+      }
+
       enqueueSnackbar(
-        error?.response?.data?.message ||
-          "Belum mendapat konfirmasi penyimpanan. Coba simpan lagi dengan data yang sama.",
-        { variant: "error" }
+        status === "draft"
+          ? saved.length > 1
+            ? "Tersimpan sebagai 2 draft nota: Bahan Baku dan Lainnya. Stok dan saldo berubah setelah diposting admin."
+            : "Draft nota tersimpan. Stok dan saldo berubah setelah diposting admin."
+          : saved.length > 1
+            ? "Belanja tersimpan sebagai 2 nota: Bahan Baku dan Lainnya."
+            : saved[0].kind.key === "supply"
+              ? "Belanja lainnya tersimpan dan stoknya bertambah."
+              : "Belanja tersimpan dan stok berhasil ditambahkan.",
+        { variant: "success" }
       );
+      // The history opens on the tab of the first line.
+      const firstKind = kindKeyOfCategory(rows[0].category);
+      onSaved(firstKind, status, firstKind === "supply" ? itemOf(rows[0])?.category || rows[0].category : "");
+      reset();
     } finally {
       lock.current = false;
       setSaving(false);
@@ -418,21 +500,24 @@ const usePurchaseForm = ({
   return {
     form,
     setForm,
-    kind,
-    changeKind,
     rows,
     updateRow,
+    categoryOptions: CATEGORY_OPTIONS[editingDraft?.kind || "all"],
+    changeCategory,
+    selectItem,
     addRow,
     removeRow,
     saving,
     supplierOptions,
-    itemOptions,
-    itemChoices,
+    itemOf,
+    itemChoicesOf,
     merkOptions: merk.options,
-    merkOptionsFor: (itemId) => merk.optionsFor(kind.key, itemId),
+    // Only bahan baku are asked their merk.
+    merkOptionsFor: (itemId) => merk.optionsFor("raw", itemId),
     paymentSourceOptions,
     selectedSource,
     totals,
+    notaParts,
     canPost,
     editingDraft,
     loadDraft,

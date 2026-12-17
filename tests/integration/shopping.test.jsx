@@ -331,23 +331,6 @@ describe("shopping history", () => {
     ]);
   });
 
-  it("shows no COGS for a bahan baku that is not a Bahan Resep", async () => {
-    renderWithProviders(
-      <ShoppingManagement stockItems={[{ id: 5, name: "Gula", unit: "gr", isRecipeIngredient: false }]} isAdmin />
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Per Item" }));
-    const row = (await screen.findByText("2 history")).closest("tr");
-    expect(row).not.toHaveTextContent("Rp 15 / gr");
-    expect(row.cells[6]).toHaveTextContent(/^-$/);
-
-    fireEvent.click(row);
-    const dialog = screen.getByRole("dialog");
-    expect(dialog).toHaveTextContent("Stok Sekarang");
-    expect(dialog).toHaveTextContent("Nilai Asset");
-    expect(dialog).toHaveTextContent("2 history pembelian · Bukan Bahan Resep");
-    expect(dialog).not.toHaveTextContent("COGS");
-  });
-
   it("shows item detail with history, activity log and admin actions", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     api.deletePurchaseItem.mockResolvedValue({ data: { success: true } });
@@ -547,7 +530,7 @@ describe("shopping history", () => {
   });
 
   it("opens Tambah Belanja at once with the bahan a Catat Masak is short of", async () => {
-    const bahan = [...stockItems, { id: 10, name: "Air Galon", unit: "pcs", isRecipeIngredient: false }];
+    const bahan = [...stockItems, { id: 10, name: "Air Galon", unit: "pcs" }];
     renderWithProviders(
       <ShoppingManagement
         stockItems={bahan}
@@ -558,21 +541,21 @@ describe("shopping history", () => {
     const form = await screen.findByRole("dialog");
     expect(form).toHaveTextContent("Tambah Belanja");
     const items = Array.from(form.querySelectorAll('select[aria-label="Pilih bahan baku"]'));
-    // A line per bahan, picked, even one that is not a Bahan Resep.
+    // A line per bahan, picked.
     await waitFor(() => expect(items.map((select) => select.value)).toEqual(["5", "10"]));
     expect(Array.from(form.querySelectorAll('select[aria-label="Satuan"]'), (select) => select.value)).toEqual(["gr", "pcs"]);
   });
 
-  it("only picks a bahan baku in Tambah Belanja: Bahan Resep, then Bukan Resep, no new name", async () => {
+  it("only picks a bahan baku in Tambah Belanja: one list, no new name", async () => {
     renderWithProviders(
-      <ShoppingManagement stockItems={[...stockItems, { id: 10, name: "Aqua Botol", unit: "pcs", isRecipeIngredient: false }]} isAdmin />
+      <ShoppingManagement stockItems={[...stockItems, { id: 10, name: "Aqua Botol", unit: "pcs" }]} isAdmin />
     );
     fireEvent.click(await screen.findByRole("button", { name: "Tambah Belanja" }));
     const form = screen.getByRole("dialog");
     expect(form).not.toHaveTextContent('Pilih "Buat"');
     const item = form.querySelector('select[aria-label="Pilih bahan baku"]');
     expect(Array.from(item.options, (option) => option.text).filter(Boolean)).toEqual(["Gula", "Aqua Botol"]);
-    expect(item.querySelector('optgroup[label="Bukan Resep"]')).toHaveTextContent("Aqua Botol");
+    expect(item.querySelector("optgroup")).toBeNull();
 
     // A name not in the list makes nothing: it is added in Stok Bahan first.
     $(item).select2("open");
@@ -1016,7 +999,7 @@ describe("purchase form submit", () => {
     );
     let draft;
     act(() => {
-      draft = result.current.createItem("Aqua Dus Baru");
+      draft = result.current.createItem("Aqua Dus Baru", "Bahan Baku");
     });
     act(() => {
       result.current.setForm((current) => ({ ...current, suplierId: 1 }));
@@ -1273,30 +1256,54 @@ describe("belanja lainnya in the same form", () => {
     URL.revokeObjectURL = vi.fn();
   });
 
-  it("switches Jenis Belanja inside Tambah Belanja", async () => {
+  // Picks an option of a Select2 as a click on it would.
+  const pick = (select, option) =>
+    act(() => {
+      $(select).val(option.id).trigger($.Event("select2:select", { params: { data: option } }));
+    });
+
+  it("picks the Kategori of each line first: Bahan Baku with merk, the others without", async () => {
     renderBoth();
     fireEvent.click(await screen.findByRole("button", { name: "Tambah Belanja" }));
     const form = screen.getByRole("dialog");
-    const kinds = within(form).getByRole("group", { name: "Jenis Belanja" });
-    expect(within(kinds).getByRole("button", { name: "Bahan Baku" })).toHaveAttribute("aria-pressed", "true");
-    expect(optionTexts(selectByLabel(form, "Pilih bahan baku"))).toEqual(["Gula"]);
+    expect(within(form).queryByText("Jenis Belanja")).toBeNull();
+    const category = () => selectByLabel(form, "Kategori barang 1");
+    expect(category()).toHaveValue("Bahan Baku");
+    expect(optionTexts(category())).toEqual(["Bahan Baku", "Peralatan", "Perlengkapan", "Promosi", "Operasional"]);
+    const item = selectByLabel(form, "Pilih bahan baku");
+    expect(category().compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(optionTexts(item)).toEqual(["Gula"]);
     expect(form.querySelector('select[aria-label="Merk barang 1"]')).not.toBeNull();
     fireEvent.change(within(form).getByLabelText("Gramasi"), { target: { value: "5" } });
+    fireEvent.change(within(form).getByLabelText("Harga Total"), { target: { value: "20000" } });
 
-    fireEvent.click(within(kinds).getByRole("button", { name: "Lainnya" }));
-    expect(within(kinds).getByRole("button", { name: "Lainnya" })).toHaveAttribute("aria-pressed", "true");
-    expect(form).toHaveTextContent("Peralatan, perlengkapan, promosi, dan operasional.");
-    expect(optionTexts(selectByLabel(form, "Cari atau buat barang lainnya"))).toEqual(["Gas LPG"]);
-    expect(optionTexts(selectByLabel(form, "Kategori barang 1"))).toEqual(["Peralatan", "Perlengkapan", "Promosi", "Operasional"]);
-    // Barang Lainnya carry no merk.
+    pick(category(), { id: "Perlengkapan", text: "Perlengkapan" });
+    await waitFor(() => expect(category()).toHaveValue("Perlengkapan"));
+    expect(optionTexts(selectByLabel(form, "Cari atau buat barang"))).toEqual(["Gas LPG"]);
+    // Barang Lainnya carry no merk, and are counted per piece: no Satuan.
     expect(form.querySelector('select[aria-label="Merk barang 1"]')).toBeNull();
     expect(within(form).queryByText("Merk (opsional)")).toBeNull();
-    // Barang Lainnya are counted per piece: no Satuan.
     expect(within(form).queryAllByLabelText("Satuan")).toHaveLength(0);
-    // The item lines start over; the nota stays.
+    // A gramasi is no Qty, so it starts over; the harga stays.
     expect(within(form).getByLabelText("Qty")).toHaveValue("");
-    expect(selectByLabel(form, "Sumber Pembayaran")).toHaveValue("1");
-    expect(within(form).getByRole("button", { name: "Ambil Foto" })).toBeInTheDocument();
+    expect(within(form).getByLabelText("Harga Total")).toHaveValue("20.000");
+
+    // Each kategori lists its own barang.
+    pick(category(), { id: "Promosi", text: "Promosi" });
+    await waitFor(() => expect(category()).toHaveValue("Promosi"));
+    expect(optionTexts(selectByLabel(form, "Cari atau buat barang"))).toEqual([]);
+
+    // A new line starts with the kategori of the one above; with bahan baku and
+    // barang Lainnya together, the form says it becomes two nota.
+    fireEvent.click(within(form).getByRole("button", { name: "+ Tambah Barang" }));
+    const second = selectByLabel(form, "Kategori barang 2");
+    expect(second).toHaveValue("Promosi");
+    expect(within(form).queryByTestId("nota-parts")).toBeNull();
+    pick(second, { id: "Bahan Baku", text: "Bahan Baku" });
+    expect(await within(form).findByTestId("nota-parts")).toHaveTextContent(
+      "Disimpan sebagai 2 nota: Bahan Baku Rp 0 dan Lainnya Rp 20.000. Ongkir, diskon, dan PPN dibagi sesuai nilai barangnya."
+    );
+    expect(form.querySelector('select[aria-label="Merk barang 2"]')).not.toBeNull();
   });
 
   it("sums the Qty and Jumlah of every purchase of a barang lainnya, dated by the latest", async () => {
@@ -1507,19 +1514,124 @@ describe("belanja lainnya in the same form", () => {
   describe("submit", () => {
     const wrapper = hookWrapper;
 
-    it("needs a category for a new barang lainnya and saves it without unit", async () => {
+    const renderForm = (props = {}) =>
+      renderHook(
+        () =>
+          usePurchaseForm({
+            suppliers: [{ id: 1, name: "Pasar Uji" }],
+            stockItems,
+            supplyItems,
+            paymentSources: sources,
+            onSaved: vi.fn(),
+            ...props,
+          }),
+        { wrapper }
+      ).result;
+    // Gula Rp 20.000 (bahan baku) and Gas LPG Rp 10.000 (Perlengkapan) on one nota.
+    const fillMixed = (result) => {
+      act(() => {
+        result.current.setForm((current) => ({ ...current, suplierId: 1, shippingCost: "3000", discountValue: "600" }));
+        result.current.updateRow(result.current.rows[0].key, { stockItemId: 5, quantity: "2", unit: "gr", unitPrice: "20000" });
+        result.current.addRow();
+      });
+      act(() => result.current.changeCategory(result.current.rows[1], "Perlengkapan"));
+      act(() => result.current.updateRow(result.current.rows[1].key, { stockItemId: 31, quantity: "1", unitPrice: "10000" }));
+    };
+
+    it("saves bahan baku and barang lainnya together as two nota that share the footer and the bukti", async () => {
+      api.savePurchase.mockResolvedValue({ data: { data: { id: 44 } } });
+      api.uploadPurchaseAttachments.mockResolvedValue({ data: { data: [] } });
+      api.saveSupplyPurchase.mockResolvedValue({ data: { data: { id: 21 } } });
+      api.uploadSupplyPurchaseAttachments.mockResolvedValue({ data: { data: [] } });
+      const onSaved = vi.fn();
+      const result = renderForm({ onSaved });
+      fillMixed(result);
+      expect(result.current.totals).toEqual({ subtotal: 30000, discountAmount: 600, taxAmount: 0, shippingCost: 3000, total: 32400 });
+      await act(() => result.current.addReceipts([photo("nota.jpg")]));
+      await act(() => result.current.submit({ preventDefault() {} }));
+
+      expect(api.saveSupplyPurchase.mock.calls[0][0]).toMatchObject({
+        suplierId: 1, paymentSourceId: 1, status: "posted", shippingCost: 1000, discountType: "amount", discountValue: 200,
+        items: [{ supplyItemId: 31, quantity: 1, total: 10000 }],
+      });
+      expect(api.savePurchase.mock.calls[0][0]).toMatchObject({
+        suplierId: 1, paymentSourceId: 1, status: "posted", shippingCost: 2000, discountType: "amount", discountValue: 400,
+        items: [{ stockItemId: 5, quantity: 2, unit: "gr", total: 20000 }],
+      });
+      expect(api.uploadSupplyPurchaseAttachments.mock.calls[0][0]).toMatchObject({ purchaseId: 21 });
+      expect(api.uploadPurchaseAttachments.mock.calls[0][0]).toMatchObject({ purchaseId: 44 });
+      expect(onSaved).toHaveBeenCalledTimes(1);
+      expect(onSaved).toHaveBeenCalledWith("raw", "posted", "");
+      expect(result.current.rows).toHaveLength(1);
+    });
+
+    it("keeps only what is not saved yet when the second nota fails, and retries it once", async () => {
+      api.saveSupplyPurchase.mockResolvedValue({ data: { data: { id: 21 } } });
+      api.savePurchase.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ data: { data: { id: 44 } } });
+      const onSaved = vi.fn();
+      const result = renderForm({ onSaved });
+      fillMixed(result);
+      await act(() => result.current.submit({ preventDefault() {} }));
+      expect(onSaved).not.toHaveBeenCalled();
+      expect(await screen.findByText(/Barang Lainnya sudah tersimpan \(nota #21\), Bahan Baku belum:/)).toBeInTheDocument();
+      expect(result.current.rows.map((row) => row.stockItemId)).toEqual([5]);
+      expect(result.current.totals).toMatchObject({ subtotal: 20000, shippingCost: 2000, discountAmount: 400, total: 21600 });
+
+      await act(() => result.current.submit({ preventDefault() {} }));
+      expect(api.saveSupplyPurchase).toHaveBeenCalledTimes(1);
+      // The same nota with the same requestId: the server cannot record it twice.
+      expect(api.savePurchase.mock.calls[1][0]).toEqual(api.savePurchase.mock.calls[0][0]);
+      expect(onSaved).toHaveBeenCalledWith("raw", "posted", "");
+    });
+
+    it("saves nothing when the first nota is refused", async () => {
+      api.saveSupplyPurchase.mockRejectedValue({ response: { data: { message: "Nama sudah dipakai." } } });
+      const result = renderForm();
+      fillMixed(result);
+      await act(() => result.current.submit({ preventDefault() {} }));
+      expect(api.savePurchase).not.toHaveBeenCalled();
+      expect(result.current.rows).toHaveLength(2);
+      expect(await screen.findByText("Nama sudah dipakai.")).toBeInTheDocument();
+    });
+
+    it("moves a line to the kategori a typed name already has, and a new name along with its line", () => {
+      const result = renderForm();
+      act(() => result.current.changeCategory(result.current.rows[0], "Promosi"));
+      let item;
+      act(() => {
+        item = result.current.createItem("gas lpg", "Promosi");
+      });
+      expect(item).toMatchObject({ id: 31, category: "Perlengkapan" });
+      act(() => result.current.selectItem(result.current.rows[0], item));
+      expect(result.current.rows[0]).toMatchObject({ category: "Perlengkapan", stockItemId: 31 });
+      // A bahan baku typed as barang Lainnya is that bahan baku.
+      act(() => {
+        item = result.current.createItem("GULA", "Promosi");
+      });
+      expect(item).toMatchObject({ id: 5, category: "Bahan Baku" });
+
+      act(() => {
+        item = result.current.createItem("Banner Baru", "Perlengkapan");
+      });
+      act(() => result.current.selectItem(result.current.rows[0], item));
+      act(() => result.current.changeCategory(result.current.rows[0], "Promosi"));
+      expect(result.current.rows[0]).toMatchObject({ category: "Promosi", stockItemId: item.id });
+      expect(result.current.itemOf(result.current.rows[0])).toMatchObject({ text: "Banner Baru", category: "Promosi" });
+      expect(result.current.itemChoicesOf(result.current.rows[0]).map((option) => option.text)).toEqual(["Banner Baru"]);
+      // Bahan Baku has none of them.
+      act(() => result.current.changeCategory(result.current.rows[0], "Bahan Baku"));
+      expect(result.current.rows[0].stockItemId).toBe("");
+    });
+
+    it("saves a new barang lainnya under its kategori and without unit", async () => {
       api.saveSupplyPurchase.mockResolvedValue({ data: { data: { id: 21, total: 194000 } } });
       api.uploadSupplyPurchaseAttachments.mockResolvedValue({ data: { data: [] } });
       const onSaved = vi.fn();
-      const { result } = renderHook(
-        () => usePurchaseForm({ suppliers: [{ id: 1, name: "Pasar Uji" }], stockItems, supplyItems, paymentSources: sources, onSaved }),
-        { wrapper }
-      );
-      act(() => result.current.changeKind("supply"));
-      expect(result.current.kind.key).toBe("supply");
+      const result = renderForm({ onSaved });
+      act(() => result.current.changeCategory(result.current.rows[0], "Promosi"));
       let draft;
       act(() => {
-        draft = result.current.createItem("Banner Baru");
+        draft = result.current.createItem("Banner Baru", "Promosi");
       });
       act(() => {
         result.current.setForm((current) => ({ ...current, suplierId: 1 }));
@@ -1530,10 +1642,6 @@ describe("belanja lainnya in the same form", () => {
         result.current.updateRow(result.current.rows[1].key, { stockItemId: 31, quantity: "2", unitPrice: "44000" });
       });
 
-      await act(() => result.current.submit({ preventDefault() {} }));
-      expect(api.saveSupplyPurchase).not.toHaveBeenCalled();
-
-      act(() => result.current.updateRow(result.current.rows[0].key, { category: "Promosi" }));
       await act(() => result.current.addReceipts([photo("nota-banner.jpg")]));
       await act(() => result.current.submit({ preventDefault() {} }));
 
@@ -1555,7 +1663,7 @@ describe("belanja lainnya in the same form", () => {
         files: [expect.objectContaining({ name: "nota-banner.jpg" })],
       });
       expect(onSaved).toHaveBeenCalledWith("supply", "posted", "Promosi");
-      expect(result.current.kind.key).toBe("raw");
+      expect(result.current.rows).toEqual([expect.objectContaining({ category: "Bahan Baku", stockItemId: "" })]);
     });
   });
 });
@@ -1679,7 +1787,9 @@ describe("ringkasan and draft nota", () => {
     expect(within(form).getByLabelText("Harga Total")).toHaveValue("30.000");
     expect(within(form).getByLabelText("Ongkos Kirim / Ekspedisi")).toHaveValue("10.000");
     expect(within(form).getByLabelText("PPN (%)")).toHaveValue("11");
-    expect(within(form).getByRole("button", { name: "Lainnya" })).toBeDisabled();
+    // A draft stays the nota it is: no kategori Lainnya in a bahan baku draft.
+    const categories = form.querySelector('select[aria-label="Kategori barang 1"]');
+    expect(Array.from(categories.options, (option) => option.text).filter(Boolean)).toEqual(["Bahan Baku"]);
     // 30.000 - 3.000 + 2.970 + 10.000
     expect(within(form).getByTestId("nota-grand-total")).toHaveTextContent("Rp 39.970");
 
@@ -1704,17 +1814,6 @@ describe("ringkasan and draft nota", () => {
     fireEvent.click(within(screen.getByRole("region", { name: "Draft nota" })).getByRole("button", { name: "Hapus" }));
     expect(window.confirm).toHaveBeenCalledWith("Hapus draft nota #5 dari Pasar Uji?");
     await waitFor(() => expect(api.deletePurchaseDraft.mock.calls[0][0]).toBe(5));
-  });
-
-  it("keeps a draft's bahan that is not a Bahan Resep on its line", async () => {
-    api.getPurchaseDrafts.mockResolvedValue({ data: { data: [draft] } });
-    renderWithProviders(<ShoppingManagement stockItems={[{ ...stockItems[0], isRecipeIngredient: false }]} isAdmin />);
-    const panel = await screen.findByRole("region", { name: "Draft nota" });
-    fireEvent.click(within(panel).getByRole("button", { name: "Periksa & Posting" }));
-    const form = screen.getByRole("dialog", { name: "Draft Nota #5" });
-    const item = form.querySelector('select[aria-label="Pilih bahan baku"]');
-    expect(item).toHaveValue("5");
-    expect(Array.from(item.options, (option) => option.text).filter(Boolean)).toEqual(["Gula"]);
   });
 
   it("lets a kasir change a draft without posting it", async () => {
