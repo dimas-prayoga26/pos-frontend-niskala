@@ -23,6 +23,9 @@ export const updateCategoryPositions = (categoryIds) =>
 // Pengaturan → Best Seller: { Makanan: [ids], Minuman: [ids], Snack: [ids] }.
 export const updateCategoryBestSellerGroups = (groups) =>
   axiosWrapper.put("/api/category/best-seller-groups", { groups });
+// Pengaturan → Stiker: the categories whose menus get a cup sticker each.
+export const updateStickerCategories = (categoryIds) =>
+  axiosWrapper.put("/api/category/sticker-categories", { categoryIds });
 export const deleteCategory = (categoryId) =>
   axiosWrapper.delete(`/api/category/${categoryId}`);
 
@@ -46,7 +49,9 @@ export const updateMenuItem = ({ menuItemId, ...menuItemData }) =>
 export const setMenuItemAvailability = ({ menuItemId, isAvailable }) =>
   axiosWrapper.patch(`/api/menu-item/${menuItemId}/availability`, { isAvailable });
 export const getMenuItemSales = ({ menuItemId, page = 1, perPage = 20 }) =>
-  axiosWrapper.get(`/api/menu-item/${menuItemId}/sales`, { params: { page, perPage } });export const deleteMenuItem = (menuItemId) =>
+  axiosWrapper.get(`/api/menu-item/${menuItemId}/sales`, { params: { page, perPage } });// Tambah ke banyak menu: { stockItemId, quantity, appliesTo: dine_in | take_away, menuItemIds }.
+export const addMenuServiceLines = (data) => axiosWrapper.post("/api/menu-item/service-lines", data);
+export const deleteMenuItem = (menuItemId) =>
   axiosWrapper.delete(`/api/menu-item/${menuItemId}`);
 
 // Order Endpoints
@@ -55,6 +60,9 @@ export const createThermalPrintUrl = ({ orderId, payload }) =>
   axiosWrapper.post(`/api/order/${orderId}/thermal-print-url`, { payload });
 export const getOrders = () => axiosWrapper.get("/api/order");
 export const getOrder = (orderId) => axiosWrapper.get(`/api/order/${orderId}`);
+// Stiker cup: the barista's printer printed the order's stickers.
+export const markOrderStickersPrinted = (orderId) =>
+  axiosWrapper.patch(`/api/order/${orderId}/stickers-printed`);
 export const getOrderCustomerName = (phone) =>
   axiosWrapper.get("/api/order/customer-name", { params: { phone } });
 export const getOrderCustomerSuggestions = (prefix, signal) =>
@@ -194,6 +202,8 @@ export const addPaymentSourceMutation = ({ id, ...data }) =>
   axiosWrapper.post(`/api/payment-source/${id}/mutations`, data);
 export const addStockItem = (data) => axiosWrapper.post("/api/stock-item/", data);
 export const getStockItems = () => axiosWrapper.get("/api/stock-item");
+// Per bahan baku, the menus and bahan olahan whose recipe uses it.
+export const getStockItemUsage = () => axiosWrapper.get("/api/stock-item/usage");
 // Terakhir Dipakai: per bahan baku, its last day of use and what it used then.
 export const getStockLastUsed = () => axiosWrapper.get("/api/stock-item/usage/last");
 // Riwayat Pakai: a bahan baku's last 5 days of use with the stock left each day.
@@ -202,8 +212,6 @@ export const updateStockItem = ({ stockItemId, ...stockItemData }) =>
   axiosWrapper.put(`/api/stock-item/${stockItemId}`, stockItemData);
 export const updateStockCogs = ({ stockItemId, ...data }) =>
   axiosWrapper.patch(`/api/stock-item/${stockItemId}/cogs`, data);
-export const updateStockRecipeUse = ({ stockItemId, isRecipeIngredient }) =>
-  axiosWrapper.patch(`/api/stock-item/${stockItemId}/recipe-use`, { isRecipeIngredient });
 // Konversi Satuan: 1 old unit = factor new units (1 galon = 19000 ml).
 export const updateStockUnit = ({ stockItemId, unit, factor }) =>
   axiosWrapper.patch(`/api/stock-item/${stockItemId}/unit`, { unit, factor });
@@ -211,6 +219,8 @@ export const deleteStockItem = (stockItemId) =>
   axiosWrapper.delete(`/api/stock-item/${stockItemId}`);
 // Bahan olahan (stock_semi_items) and their cooking ("Catat Masak").
 export const getSemiItems = () => axiosWrapper.get("/api/stock-item/semi");
+// Per bahan olahan, the menus using it and those offering it as a pengganti.
+export const getSemiItemUsage = () => axiosWrapper.get("/api/stock-item/semi/usage");
 export const addSemiItem = (data) => axiosWrapper.post("/api/stock-item/semi", data);
 export const updateSemiItem = ({ semiItemId, ...data }) =>
   axiosWrapper.put(`/api/stock-item/semi/${semiItemId}`, data);
