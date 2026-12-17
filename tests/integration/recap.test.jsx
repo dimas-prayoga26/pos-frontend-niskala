@@ -288,4 +288,21 @@ describe("Rekap Old", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     expect(await screen.findByText("Simpan Rekap Harian?")).toBeInTheDocument();
   });
+
+  it("shows each saved day's Uang cash in Rekap Old", async () => {
+    api.getOrders.mockResolvedValue({ data: { data: [] } });
+    api.getRecaps.mockResolvedValue({
+      data: {
+        data: [
+          { id: 7, recapDate: today, shiftOfficer: "Admin", totalRevenue: 320000, cashIn: 125000, qrisIn: 195000, dailyExpense: 0 },
+        ],
+      },
+    });
+    renderWithProviders(<RecapManagement />, { preloadedState: asAdmin });
+
+    const header = await screen.findByRole("columnheader", { name: "Uang cash" });
+    const row = (await screen.findByText(/Rp\s125\.000/)).closest("tr");
+    expect(row.cells[header.cellIndex]).toHaveTextContent(/^Rp\s125\.000$/);
+    expect(row.cells).toHaveLength(header.closest("tr").cells.length);
+  });
 });
