@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDispatch, useSelector } from "react-redux";
 import { setCustomer } from "../../../redux/slices/customerSlice";
 import { getCategories, getMenuItems } from "../api";
-import { addItems, decreaseItem, setItemQuantity } from "../cartSlice";
+import { addItems, addMenuPortion, decreaseItem, setItemQuantity } from "../cartSlice";
 import { buildMenuCatalog } from "../utils/menuCatalog";
 import {
   buildBundleSlots,
@@ -120,25 +120,29 @@ const MenuContainer = () => {
             );
           }
 
-          // Portions with a swapped bahan olahan (Nasi Daun Jeruk) are lines of
-          // their own: the card counts them too, and - takes plain portions first.
-          const swapLines = cartData.filter((line) => String(line.id).startsWith(`${cartItemId}~swap-`));
-          if (swapLines.length) {
+          // Portions with a swapped bahan olahan (Nasi Daun Jeruk) or split
+          // off for a catatan of their own (Pisah) are lines of their own: the
+          // card counts them too, + adds to the line without a catatan, and -
+          // takes plain portions first.
+          const otherLines = cartData.filter((line) => String(line.id).startsWith(`${cartItemId}~`));
+          if (otherLines.length) {
+            const menuLines = cartData.filter(
+              (line) => line.id === cartItemId || String(line.id).startsWith(`${cartItemId}~`)
+            );
+            const isPlain = (line) => !String(line.note || "").trim() && !(line.ingredientSwaps || []).length;
+            const nextToTake =
+              [...menuLines].reverse().find(isPlain) ||
+              menuLines.find((line) => line.id === cartItemId) ||
+              menuLines[menuLines.length - 1];
             return (
               <MenuItemCard
                 key={item.id}
                 item={item}
                 price={cardPrice}
-                quantity={getItemQuantity(cartItemId) + swapLines.reduce((total, line) => total + line.quantity, 0)}
+                quantity={menuLines.reduce((total, line) => total + line.quantity, 0)}
                 quantityReadOnly
-                onIncrement={() => dispatch(addItems({ ...toCartItem(item), quantity: 1 }))}
-                onDecrement={() =>
-                  dispatch(
-                    decreaseItem(
-                      getItemQuantity(cartItemId) > 0 ? cartItemId : swapLines[swapLines.length - 1].id
-                    )
-                  )
-                }
+                onIncrement={() => dispatch(addMenuPortion({ ...toCartItem(item), quantity: 1 }))}
+                onDecrement={() => dispatch(decreaseItem(nextToTake.id))}
               />
             );
           }
@@ -149,7 +153,7 @@ const MenuContainer = () => {
               item={item}
               price={cardPrice}
               quantity={getItemQuantity(cartItemId)}
-              onIncrement={() => dispatch(addItems({ ...toCartItem(item), quantity: 1 }))}
+              onIncrement={() => dispatch(addMenuPortion({ ...toCartItem(item), quantity: 1 }))}
               onDecrement={() => dispatch(decreaseItem(cartItemId))}
               onQuantityChange={(value) =>
                 dispatch(

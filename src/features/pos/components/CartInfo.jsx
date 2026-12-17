@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { FaMinus, FaPlus } from "react-icons/fa6";
 import { MdClose, MdRedeem } from "react-icons/md";
 import { useDispatch, useSelector } from "react-redux";
-import { addItems, decreaseItem, pickBundleChoice, removeItem, swapIngredient } from "../cartSlice";
+import { addItems, decreaseItem, pickBundleChoice, removeItem, splitItemPortion, swapIngredient } from "../cartSlice";
 import { groupBundleOptions } from "../utils/bundleChoices";
 import { isLoyaltyLine } from "../utils/loyaltyReward";
 import { formatCurrency } from "../../../shared/lib/format";
@@ -196,6 +196,17 @@ const CartInfo = () => {
                       >
                         <FaMinus size={14} />
                       </button>
+                      {item.quantity > 1 && !item.bundleSlots?.length && (
+                        <button
+                          type="button"
+                          onClick={() => dispatch(splitItemPortion(item.id))}
+                          title="1 porsi jadi baris sendiri, untuk catatan yang beda"
+                          className="h-8 rounded-lg bg-[#252525] px-3 text-xs font-semibold text-[#ababab] transition hover:text-[#a79981]"
+                          aria-label={`Pisah 1 ${item.name}`}
+                        >
+                          Pisah
+                        </button>
+                      )}
                     </div>
                   )}
                   <div className="ml-auto min-w-0 max-w-full text-right">
