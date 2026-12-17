@@ -66,7 +66,7 @@ const stickerMarkup = (sticker) => `
     <div class="row sub"><span class="service">${escapeHtml(sticker.serviceLabel || "-")}</span><span>${escapeHtml(sticker.orderNumber)}</span></div>
     <div class="body">
       <div class="menu">${escapeHtml([sticker.menuName, sticker.variant].filter(Boolean).join(" "))}</div>
-      ${sticker.note ? `<div class="note">* ${escapeHtml(sticker.note)}</div>` : ""}
+      <div class="note">${sticker.note ? `* ${escapeHtml(sticker.note)}` : "(Tidak ada catatan)"}</div>
     </div>
     <div class="row foot"><span class="count">${sticker.total} cup</span><span>${escapeHtml(sticker.dateText)}</span></div>
   </section>`;
