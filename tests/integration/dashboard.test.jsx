@@ -18,6 +18,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   getPaymentSources: vi.fn(),
   getPurchaseDrafts: vi.fn(),
   getPurchaseNotas: vi.fn(),
+  getBelanjaNotas: vi.fn(),
   getPurchases: vi.fn(),
   getSemiItems: vi.fn(),
   getShoppingSummary: vi.fn(),
@@ -59,6 +60,7 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     api.getSupplyItems.mockResolvedValue({ data: { data: [] } });
     api.getPurchases.mockResolvedValue({ data: { data: { purchases: [], itemGroups: [], total: 0 } } });
     api.getPurchaseNotas.mockResolvedValue({ data: { data: { notas: [], total: 0, page: 1 } } });
+    api.getBelanjaNotas.mockResolvedValue({ data: { data: { struks: [], total: 0, page: 1 } } });
     api.getSupplyPurchaseNotas.mockResolvedValue({ data: { data: { notas: [], total: 0, page: 1 } } });
     api.getShoppingSuppliers.mockResolvedValue({ data: { data: [] } });
     api.getShoppingSummary.mockResolvedValue({ data: { data: null } });
@@ -81,8 +83,9 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     expect(screen.getByRole("button", { name: "Tambah Belanja" })).toBeInTheDocument();
     expect(await screen.findByText("Draft Nota Menunggu Posting (2)")).toBeInTheDocument();
     // The history opens Per Nota.
-    expect(await screen.findByText("Belum ada belanja bahan baku tersimpan.")).toBeInTheDocument();
-    expect(api.getPurchaseNotas).toHaveBeenCalledWith({ search: "", page: 1, ...periodRange("month") });
+    // The history opens on Semua: every belanja as one struk.
+    expect(await screen.findByText("Belum ada belanja tersimpan.")).toBeInTheDocument();
+    expect(api.getBelanjaNotas).toHaveBeenCalledWith({ search: "", page: 1, ...periodRange("month") });
   });
 
   it("counts the bahan baku to restock on the Stok Bahan menu", async () => {

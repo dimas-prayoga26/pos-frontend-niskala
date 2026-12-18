@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
 import { FiTrash2 } from "react-icons/fi";
 import { backendBaseUrl } from "../../../../shared/api/backendUrl";
-import { PURCHASE_KINDS } from "../../utils/purchaseKinds";
+import { PURCHASE_KINDS, historyKeysOf } from "../../utils/purchaseKinds";
 import {
   MAX_RECEIPTS_PER_PURCHASE,
   MAX_RECEIPTS_PER_UPLOAD,
@@ -34,7 +34,7 @@ const PurchaseReceiptsDialog = ({ purchaseId, attachments = [], isAdmin, onClose
 
   const refresh = () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: [kind.historyKey] }),
+      ...historyKeysOf(kind).map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
       queryClient.invalidateQueries({ queryKey: ["purchase-drafts"] }),
     ]);
   const uploadMutation = useMutation({

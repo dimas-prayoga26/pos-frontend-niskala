@@ -7,20 +7,36 @@ import { deletedLineLabel, notaFooterLines, packedQuantityLabel, unitPriceLabel 
 // (sumber pembayaran, qty, harga, jumlah), then ongkir, diskon and PPN, and the
 // Grand Total under Jumlah. TOTAL PENGELUARAN closes the table: the Grand
 // Total of every nota of the tab, period (periodText) and search, on all pages
-// (notaCount of them). The tab names the kategori, so lines carry no badge.
+// (notaCount of them). The tab names the kategori, so lines carry no badge,
+// except on Semua (showCategory), where a struk (belanjaStruk) may hold the
+// nota of both kinds: each line then has its kategori, its own units
+// (item.showUnits) and opens its own nota (item.part).
 // Clicking a nota opens its Detail Struk (what was bought on it, line by line).
+// onOpenReceipts(purchaseId, kindKey) opens the bukti.
 const PurchaseNotaTable = ({
   notas,
   notaCount = notas.length,
+  countLabel = "nota",
   totalSpending,
   periodText = "",
   onOpenNota,
   onOpenReceipts,
   isAdmin,
   showUnits = true,
+  showCategory = false,
 }) => {
   // Barang Lainnya (showUnits false) are counted per piece.
-  const qty = (value, unit) => quantityDisplay(value, showUnits ? unit : "");
+  const unitsOf = (item) => item.showUnits ?? showUnits;
+  const quantityOf = (item) =>
+    unitsOf(item)
+      ? packedQuantityLabel(item.quantity, item.unit, item.packSize, item.packUnit)
+      : quantityDisplay(item.quantity, "");
+  // A line of a struk opens its own nota, not the struk's first.
+  const openLine = (item) => (event) => {
+    if (!item.part) return;
+    event.stopPropagation();
+    onOpenNota(item.part);
+  };
 
   return (
     <div className="overflow-x-auto rounded-lg border border-[#444]">
@@ -36,6 +52,8 @@ const PurchaseNotaTable = ({
         </thead>
         {notas.map((nota) => {
           const extras = notaFooterLines(nota);
+          const numbers = (nota.numbers || [nota.id]).map((number) => `#${number}`).join(" & ");
+          const receiptsOf = nota.receiptsPart || nota;
           // Lines deleted after posting stay listed, struck through and out of the total.
           const deletedItems = nota.deletedItems || [];
           const rowCount = Math.max(nota.items.length + deletedItems.length, 1) + extras.length;
@@ -57,8 +75,8 @@ const PurchaseNotaTable = ({
             // barang names are its buttons for the keyboard (the click reaches
             // the nota). The whole nota lights up on hover.
             <tbody
-              key={nota.id}
-              aria-label={`Nota #${nota.id} ${nota.supplierName}`}
+              key={nota.key ?? nota.id}
+              aria-label={`Nota ${numbers} ${nota.supplierName}`}
               className="group cursor-pointer border-t-2 border-[#444]"
               onClick={() => onOpenNota(nota)}
             >
@@ -70,7 +88,7 @@ const PurchaseNotaTable = ({
                         {nota.supplierName}
                       </button>
                       <span className="ml-2 text-xs text-[#ababab]">
-                        {formatDayMonthYear(nota.date)} · Nota #{nota.id}
+                        {formatDayMonthYear(nota.date)} · Nota {numbers}
                         {nota.createdBy && ` · Dibuat ${nota.createdBy}`}
                         {nota.postedBy && ` · Diposting ${nota.postedBy}`}
                       </span>
@@ -81,7 +99,7 @@ const PurchaseNotaTable = ({
                         type="button"
                         onClick={(event) => {
                           event.stopPropagation();
-                          onOpenReceipts(nota.id);
+                          onOpenReceipts(receiptsOf.id, receiptsOf.kind);
                         }}
                         className="rounded-md border border-[#a79981]/40 px-3 py-1 text-xs font-semibold text-[#d6c7ae] hover:bg-[#a79981]/10"
                       >
@@ -92,24 +110,30 @@ const PurchaseNotaTable = ({
                 </td>
               </tr>
               {nota.items.map((item, index) => (
-                <tr key={item.id} className="border-t border-[#333] transition-colors group-hover:bg-[#262626]">
+                <tr
+                  key={`${item.part?.kind ?? ""}${item.id}`}
+                  onClick={openLine(item)}
+                  className="border-t border-[#333] transition-colors group-hover:bg-[#262626]"
+                >
                   <td className="p-3 pl-6">
                     <button type="button" className="text-left hover:underline">
                       {item.itemName}
                     </button>
                     {item.merkName && <span className="ml-2 text-xs text-[#ababab]">{item.merkName}</span>}
+                    {showCategory && item.category && (
+                      <span className="ml-2 rounded bg-[#2a2a2a] px-1.5 py-0.5 text-[11px] text-[#ababab]">{item.category}</span>
+                    )}
                   </td>
                   {index === 0 && sourceCell}
-                  <td className="whitespace-nowrap p-3 text-right">
-                    {showUnits ? packedQuantityLabel(item.quantity, item.unit, item.packSize, item.packUnit) : qty(item.quantity, item.unit)}
-                  </td>
+                  <td className="whitespace-nowrap p-3 text-right">{quantityOf(item)}</td>
                   <td className="whitespace-nowrap p-3 text-right">{unitPriceLabel(item)}</td>
                   <td className="whitespace-nowrap p-3 text-right">{currency(item.total)}</td>
                 </tr>
               ))}
               {deletedItems.map((item, index) => (
                 <tr
-                  key={`deleted-${item.id}`}
+                  key={`deleted-${item.part?.kind ?? ""}${item.id}`}
+                  onClick={openLine(item)}
                   className="border-t border-[#333] text-[#8a8a8a] transition-colors group-hover:bg-[#262626]"
                 >
                   <td className="p-3 pl-6">
@@ -117,9 +141,7 @@ const PurchaseNotaTable = ({
                     <span className="ml-2 text-xs text-red-300">{deletedLineLabel(item)}</span>
                   </td>
                   {!nota.items.length && index === 0 && sourceCell}
-                  <td className="whitespace-nowrap p-3 text-right line-through">
-                    {showUnits ? packedQuantityLabel(item.quantity, item.unit, item.packSize, item.packUnit) : qty(item.quantity, item.unit)}
-                  </td>
+                  <td className="whitespace-nowrap p-3 text-right line-through">{quantityOf(item)}</td>
                   <td className="whitespace-nowrap p-3 text-right line-through">{unitPriceLabel(item)}</td>
                   <td className="whitespace-nowrap p-3 text-right line-through">{currency(item.total)}</td>
                 </tr>
@@ -156,7 +178,7 @@ const PurchaseNotaTable = ({
               <td colSpan={4} className="p-3">
                 <strong className="text-base tracking-wide">TOTAL PENGELUARAN</strong>
                 <span className="ml-2 text-xs text-[#ababab]">
-                  {notaCount} nota{periodText && ` · ${periodText}`}
+                  {notaCount} {countLabel}{periodText && ` · ${periodText}`}
                 </span>
               </td>
               <td className="whitespace-nowrap p-3 text-right text-lg font-bold text-[#f6d365]" data-testid="total-spending">

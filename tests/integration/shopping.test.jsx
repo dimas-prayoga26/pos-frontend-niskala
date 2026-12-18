@@ -19,6 +19,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   deletePurchaseAttachment: vi.fn(),
   deletePurchaseDraft: vi.fn(),
   deletePurchaseItem: vi.fn(),
+  getBelanjaNotas: vi.fn(),
   getMerks: vi.fn(() => Promise.resolve({ data: { data: [] } })),
   getPaymentSources: vi.fn(),
   getPurchaseDrafts: vi.fn(),
@@ -88,6 +89,7 @@ beforeEach(() => {
   api.getSupplyPurchaseDrafts.mockResolvedValue({ data: { data: [] } });
   api.getPurchaseNotas.mockResolvedValue({ data: { data: { notas: [], total: 0, page: 1 } } });
   api.getSupplyPurchaseNotas.mockResolvedValue({ data: { data: { notas: [], total: 0, page: 1 } } });
+  api.getBelanjaNotas.mockResolvedValue({ data: { data: { struks: [], total: 0, page: 1 } } });
   api.getShoppingSummary.mockResolvedValue({ data: { data: null } });
 });
 // A posted nota as listed by the Per Nota history.
@@ -151,8 +153,16 @@ const stockItems = [{ id: 5, name: "Gula", unit: "gr" }];
 const groupsOf = (select) =>
   Array.from(select.querySelectorAll("optgroup"), (group) => [group.label, Array.from(group.children, (option) => option.text)]);
 
-const renderShopping = (isAdmin = true) =>
-  renderWithProviders(<ShoppingManagement stockItems={stockItems} isAdmin={isAdmin} />);
+// Opens a tab of the history (Riwayat jenis belanja) by its label.
+const showTab = (label) =>
+  fireEvent.click(within(screen.getByRole("group", { name: "Riwayat jenis belanja" })).getByRole("button", { name: label }));
+// The history opens on Semua; these tests look at the Bahan Baku tab unless
+// they say otherwise (tab: null stays on Semua).
+const renderShopping = (isAdmin = true, { tab = "Bahan Baku" } = {}) => {
+  const view = renderWithProviders(<ShoppingManagement stockItems={stockItems} isAdmin={isAdmin} />);
+  if (tab) showTab(tab);
+  return view;
+};
 // Opens the detail of Gula (stok, COGS, riwayat, log): nota #7, then the
 // Riwayat of its Gula line in the Detail Struk.
 const openGulaDetail = async (isAdmin = true) => {
@@ -1348,6 +1358,7 @@ describe("belanja lainnya in the same form", () => {
     renderBoth();
     const kinds = screen.getByRole("group", { name: "Riwayat jenis belanja" });
     expect(within(kinds).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Semua",
       "Bahan Baku",
       "Peralatan",
       "Perlengkapan",
@@ -1383,6 +1394,67 @@ describe("belanja lainnya in the same form", () => {
     expect(dialog).not.toHaveTextContent("Nilai Asset");
     expect(dialog).not.toHaveTextContent("Harga Rata-rata");
     expect(within(dialog).queryByRole("columnheader", { name: "Masuk Stok" })).not.toBeInTheDocument();
+  });
+
+  it("shows on Semua a belanja of bahan baku and barang lainnya as one struk, barang lainnya with their kategori", async () => {
+    const rawPart = postedNota(24, {
+      belanjaKey: "k".repeat(32),
+      supplierName: "Toko Campur",
+      note: "",
+      subtotal: 76000,
+      shippingCost: 2000,
+      discountType: "amount",
+      discountValue: 0,
+      discountAmount: 0,
+      taxPercent: 0,
+      taxAmount: 0,
+      total: 78000,
+      items: [{ id: 71, stockItemId: 5, itemName: "Gula", quantity: 2000, unit: "gr", unitPrice: 38, total: 76000, costTotal: 78000, stockQuantity: 2000, stockUnit: "gr", stockAverageCost: 39, stockValueAfter: 78000 }],
+      attachments: [{ id: 3, name: "nota.jpg" }],
+    });
+    const supplyPart = postedNota(25, {
+      kind: "supply",
+      belanjaKey: "k".repeat(32),
+      supplierName: "Toko Campur",
+      note: "",
+      subtotal: 10000,
+      shippingCost: 1000,
+      discountType: "amount",
+      discountValue: 0,
+      discountAmount: 0,
+      taxPercent: 0,
+      taxAmount: 0,
+      total: 11000,
+      items: [{ id: 91, supplyItemId: 31, itemName: "Gas LPG", category: "Perlengkapan", quantity: 2, unit: "pcs", unitPrice: 5000, total: 10000 }],
+      attachments: [{ id: 4, name: "nota.jpg" }],
+    });
+    api.getBelanjaNotas.mockResolvedValue({
+      data: { data: { struks: [{ key: "k".repeat(32), date: "2026-09-15", supplierName: "Toko Campur", paymentMethod: "Kasir (Tunai)", total: 89000, parts: [rawPart, supplyPart] }], total: 1, totalSpending: 89000, page: 1 } },
+    });
+    renderBoth();
+    const kinds = screen.getByRole("group", { name: "Riwayat jenis belanja" });
+    expect(within(kinds).getByRole("button", { name: "Semua" })).toHaveAttribute("aria-pressed", "true");
+    // Semua is Per Struk only.
+    expect(within(screen.getByRole("group", { name: "Tampilan riwayat" })).getAllByRole("button").map((button) => button.textContent)).toEqual(["Per Struk"]);
+
+    const struk = await screen.findByRole("rowgroup", { name: "Nota #24 & #25 Toko Campur" });
+    expect(api.getBelanjaNotas).toHaveBeenLastCalledWith({ search: "", page: 1, ...thisMonth });
+    expect(api.getPurchaseNotas).not.toHaveBeenCalled();
+    const lines = within(struk).getAllByRole("row").map((row) => Array.from(row.cells, (cell) => cell.textContent));
+    expect(lines[1]).toEqual(["Gula", "Kasir (Tunai)", "2.000 gr", "Rp 38", "Rp 76.000"]);
+    expect(lines[2]).toEqual(["Gas LPGPerlengkapan", "2", "Rp 5.000", "Rp 10.000"]);
+    // One ongkir and one total for the whole belanja.
+    expect(lines[3]).toEqual(["Ongkir", "1", "Rp 3.000", "Rp 3.000"]);
+    expect(lines[4]).toEqual(["Total", "Rp 89.000"]);
+    expect(within(struk).getByRole("button", { name: "Bukti (1)" })).toBeInTheDocument();
+    expect(document.querySelector("tfoot")).toHaveTextContent("TOTAL PENGELUARAN1 struk");
+
+    // A line opens the Detail Struk of its own nota.
+    fireEvent.click(within(struk).getByRole("button", { name: "Gas LPG" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Nota #25");
+    expect(dialog).toHaveTextContent("Gas LPG");
+    expect(dialog).not.toHaveTextContent("Gula");
   });
 
   it("shows a nota of barang lainnya under each kategori it holds, without units", async () => {
@@ -1558,6 +1630,10 @@ describe("belanja lainnya in the same form", () => {
         suplierId: 1, paymentSourceId: 1, status: "posted", shippingCost: 2000, discountType: "amount", discountValue: 400,
         items: [{ stockItemId: 5, quantity: 2, unit: "gr", total: 20000 }],
       });
+      // One belanja: both nota carry the same belanjaKey, so Semua shows one struk.
+      const { belanjaKey } = api.saveSupplyPurchase.mock.calls[0][0];
+      expect(belanjaKey).toMatch(/^[0-9a-f]{32}$/);
+      expect(api.savePurchase.mock.calls[0][0].belanjaKey).toBe(belanjaKey);
       expect(api.uploadSupplyPurchaseAttachments.mock.calls[0][0]).toMatchObject({ purchaseId: 21 });
       expect(api.uploadPurchaseAttachments.mock.calls[0][0]).toMatchObject({ purchaseId: 44 });
       expect(onSaved).toHaveBeenCalledTimes(1);
@@ -1581,6 +1657,8 @@ describe("belanja lainnya in the same form", () => {
       expect(api.saveSupplyPurchase).toHaveBeenCalledTimes(1);
       // The same nota with the same requestId: the server cannot record it twice.
       expect(api.savePurchase.mock.calls[1][0]).toEqual(api.savePurchase.mock.calls[0][0]);
+      // Still the belanja of the nota already saved.
+      expect(api.savePurchase.mock.calls[1][0].belanjaKey).toBe(api.saveSupplyPurchase.mock.calls[0][0].belanjaKey);
       expect(onSaved).toHaveBeenCalledWith("raw", "posted", "");
     });
 
@@ -1759,6 +1837,8 @@ describe("ringkasan and draft nota", () => {
       items: [{ stockItemId: 5, quantity: 2, unit: "gr", unitPrice: 45000 }],
     });
     expect(api.savePurchase.mock.calls[0][0]).not.toHaveProperty("taxEnabled");
+    // A belanja of one kind is one nota: no belanjaKey.
+    expect(api.savePurchase.mock.calls[0][0]).not.toHaveProperty("belanjaKey");
     expect(onSaved).toHaveBeenCalledWith("raw", "draft", "");
   });
 

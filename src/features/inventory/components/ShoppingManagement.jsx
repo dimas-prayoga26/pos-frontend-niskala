@@ -9,7 +9,8 @@ import usePurchaseItemActions from "../hooks/usePurchaseItemActions";
 import usePurchaseItemDetail from "../hooks/usePurchaseItemDetail";
 import { DEFAULT_PERIOD, PERIOD_OPTIONS, periodRange, rangeLabel, rangeParams } from "../utils/periods";
 import { exportRekapToExcel, fetchAllNotas, openPrintWindow, printRekap } from "../utils/purchaseExport";
-import { ASSET_CATEGORY, HISTORY_TABS, HISTORY_VIEWS, PURCHASE_KINDS, historyTabOf } from "../utils/purchaseKinds";
+import { strukAsNota } from "../utils/belanjaStruk";
+import { ASSET_CATEGORY, BELANJA_HISTORY, HISTORY_TABS, HISTORY_VIEWS, PURCHASE_KINDS, historyTabOf } from "../utils/purchaseKinds";
 import PurchaseDraftsPanel from "./shopping/PurchaseDraftsPanel";
 import PurchaseFormDialog from "./shopping/PurchaseFormDialog";
 import PurchaseHistoryDialog from "./shopping/PurchaseHistoryDialog";
@@ -32,8 +33,10 @@ const toggleClass = (active) =>
 
 // The one place for belanja (the "Belanja" menu): the "Tambah Belanja" form for both Jenis
 // Belanja (bahan baku, lainnya), the draft nota waiting to be posted, and
-// the searchable history, in tabs Bahan Baku and the kategori of barang
-// Lainnya (Peralatan, Perlengkapan, Promosi, Operasional), shown Per Struk (each
+// the searchable history, in tabs Semua (every belanja as one struk, a
+// belanja of bahan baku and barang Lainnya included), Bahan Baku and the
+// kategori of barang Lainnya (Peralatan, Perlengkapan, Promosi, Operasional),
+// each kind by itself, shown Per Struk (each
 // nota with its barang) or Per Item (one row per item with its latest purchase
 // and COGS, or Harga Rata-rata for Lainnya), both closed by TOTAL PENGELUARAN.
 // Clicking a nota opens its Detail Struk (its lines, where admins change or
@@ -52,7 +55,18 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
   const closeActivityLog = useCallback(() => setShowActivityLog(false), []);
   const [historyTab, setHistoryTab] = useState(HISTORY_TABS[0]);
   const [historyView, setHistoryView] = useState("nota");
-  const historyKind = PURCHASE_KINDS[historyTab.kindKey];
+  // Semua lists struk of both kinds, Per Struk only.
+  const isAllTab = historyTab.kindKey === BELANJA_HISTORY.key;
+  const listKind = isAllTab ? BELANJA_HISTORY : PURCHASE_KINDS[historyTab.kindKey];
+  // The nota whose Detail Struk is open (Per Struk): { kindKey, id }.
+  const [openNotaRef, setOpenNotaRef] = useState(null);
+  // The nota whose bukti are open: { kindKey, id }.
+  const [receiptRef, setReceiptRef] = useState(null);
+  // The kind of nota the dialogs work on: the tab's, or on Semua the kind of
+  // the nota (or bukti) opened from a struk.
+  const historyKind = isAllTab
+    ? PURCHASE_KINDS[openNotaRef?.kindKey || receiptRef?.kindKey || "raw"]
+    : PURCHASE_KINDS[historyTab.kindKey];
   const [period, setPeriod] = useState(DEFAULT_PERIOD);
   const [customRange, setCustomRange] = useState({ from: "", to: "" });
   const [isExporting, setIsExporting] = useState(false);
@@ -70,9 +84,6 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
     queryKey: ["purchase-summary", summaryParams.from || "", summaryParams.to || ""],
     queryFn: () => getShoppingSummary(summaryParams),
   });
-  const [receiptPurchaseId, setReceiptPurchaseId] = useState(null);
-  // The nota whose Detail Struk is open (Per Struk), by id.
-  const [openNotaId, setOpenNotaId] = useState(null);
   // The barang whose Riwayat was opened from a line of it: { itemId, itemName }.
   const [notaLine, setNotaLine] = useState(null);
   // Bukti of a draft nota: { kind, id }.
@@ -99,7 +110,11 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
       ),
     [rawDrafts.data, supplyDrafts.data]
   );
-  const historyState = usePurchaseHistory(historyKind, { category: historyTab.category, view: historyView, range });
+  const historyState = usePurchaseHistory(listKind, {
+    category: historyTab.category,
+    view: isAllTab ? "nota" : historyView,
+    range,
+  });
   const {
     history,
     notas,
@@ -113,9 +128,14 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
     selectedGroup,
     setSelectedGroup,
   } = historyState;
-  const isNotaView = historyView === "nota";
+  const isNotaView = isAllTab || historyView === "nota";
+  // The nota of the page: on Semua those of every struk.
+  const listedNotas = useMemo(() => (isAllTab ? notas.flatMap((struk) => struk.parts) : notas), [isAllTab, notas]);
+  const strukRows = useMemo(() => (isAllTab ? notas.map(strukAsNota) : notas), [isAllTab, notas]);
   // Read from the refetched page, so a changed or deleted line shows at once.
-  const openNota = openNotaId == null ? null : notas.find((nota) => nota.id === openNotaId) || null;
+  const findListed = (ref) =>
+    (ref && listedNotas.find((nota) => nota.kind === ref.kindKey && nota.id === ref.id)) || null;
+  const openNota = findListed(openNotaRef);
   const itemDetail = usePurchaseItemDetail(historyKind, notaLine);
   // The barang whose detail is open: a line of a struk, or a Per Item row.
   const openGroup = notaLine ? itemDetail.group : selectedGroup;
@@ -128,8 +148,8 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
   );
   const showHistoryOf = (tab, view = historyView) => {
     setHistoryTab(tab);
-    setHistoryView(view);
-    setOpenNotaId(null);
+    setHistoryView(tab.kindKey === BELANJA_HISTORY.key ? "nota" : view);
+    setOpenNotaRef(null);
     setNotaLine(null);
     setSelectedGroup(null);
     setPage(1);
@@ -152,7 +172,7 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
     }
     setIsExporting(true);
     try {
-      const { notas: allNotas, totalSpending: spent } = await fetchAllNotas(historyKind, {
+      const { notas: allNotas, totalSpending: spent } = await fetchAllNotas(listKind, {
         search: historyState.search,
         ...(historyTab.category && { category: historyTab.category }),
         ...rangeParams(range),
@@ -162,7 +182,7 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
         enqueueSnackbar("Tidak ada nota untuk diexport pada periode ini.", { variant: "info" });
         return;
       }
-      const rekap = { notas: allNotas, totalSpending: spent, tabLabel: historyTab.label, range, periodText, showUnits: historyKind.showUnits };
+      const rekap = { notas: allNotas, totalSpending: spent, tabLabel: historyTab.label, range, periodText, showUnits: listKind.showUnits };
       if (printWindow) printRekap(printWindow, rekap);
       else exportRekapToExcel(rekap);
     } catch (error) {
@@ -180,10 +200,10 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
     paymentSources: paymentSources.data?.data?.data || NO_SOURCES,
     canPost: Boolean(isAdmin),
     initialItems: restockItems || NO_ITEMS,
-    // Show the history of what was just posted.
+    // Show the history of what was just posted: on Semua it is there too.
     onSaved: (savedKindKey, status, category) => {
       setShowForm(false);
-      if (status === "posted") showHistoryOf(historyTabOf(savedKindKey, category));
+      if (status === "posted" && !isAllTab) showHistoryOf(historyTabOf(savedKindKey, category));
     },
   });
   const openDraft = (draft) => {
@@ -209,8 +229,8 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
 
   // The open nota left the page (another period, search or page): close it.
   useEffect(() => {
-    if (openNotaId != null && !openNota && !history.isFetching) setOpenNotaId(null);
-  }, [history.isFetching, openNota, openNotaId]);
+    if (openNotaRef && !openNota && !history.isFetching) setOpenNotaRef(null);
+  }, [history.isFetching, openNota, openNotaRef]);
 
   // The barang opened from a nota lost its last line, or could not be loaded.
   useEffect(() => {
@@ -222,18 +242,20 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
     setNotaLine(null);
     setSelectedGroup(null);
     setEditingItem(null);
-    setReceiptPurchaseId(null);
+    setReceiptRef(null);
   }, [setEditingItem, setSelectedGroup]);
   const closeNotaDetail = useCallback(() => {
-    setOpenNotaId(null);
+    setOpenNotaRef(null);
     setEditingItem(null);
-    setReceiptPurchaseId(null);
+    setReceiptRef(null);
   }, [setEditingItem]);
-  const closeReceipts = useCallback(() => setReceiptPurchaseId(null), []);
+  const closeReceipts = useCallback(() => setReceiptRef(null), []);
+  // Bukti opened from a dialog belong to its kind of nota.
+  const openReceiptsOf = (purchaseId) => setReceiptRef({ kindKey: historyKind.key, id: purchaseId });
   // Read from the refetched group or nota so added or deleted photos show at once.
   const receiptAttachments = openGroup
-    ? openGroup.histories.find((item) => item.purchaseId === receiptPurchaseId)?.attachments || []
-    : notas.find((nota) => nota.id === receiptPurchaseId)?.attachments || [];
+    ? openGroup.histories.find((item) => item.purchaseId === receiptRef?.id)?.attachments || []
+    : findListed(receiptRef)?.attachments || [];
 
   return (
     <section className="mb-5 rounded-lg bg-[#1f1f1f] p-4 text-[#f5f5f5]">
@@ -324,7 +346,7 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
           aria-label="Tampilan riwayat"
           className="flex w-fit gap-1 rounded-lg bg-[#181818] p-1 text-sm font-semibold"
         >
-          {HISTORY_VIEWS.map((option) => (
+          {HISTORY_VIEWS.filter((option) => !isAllTab || option.key === "nota").map((option) => (
             <button
               key={option.key}
               type="button"
@@ -349,20 +371,22 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
       {history.isPending && <p>Memuat riwayat belanja...</p>}
       {!history.isPending && !history.isError && !(isNotaView ? notas.length : itemGroups.length) && (
         <p className="py-5 text-center text-[#ababab]">
-          Belum ada belanja {historyTab.label.toLowerCase()} tersimpan.
+          {isAllTab ? "Belum ada belanja tersimpan." : `Belum ada belanja ${historyTab.label.toLowerCase()} tersimpan.`}
         </p>
       )}
 
       {!history.isPending && !history.isError && isNotaView && notas.length > 0 && (
         <PurchaseNotaTable
-          notas={notas}
+          notas={strukRows}
           notaCount={notaCount}
+          countLabel={isAllTab ? "struk" : "nota"}
           totalSpending={totalSpending}
           periodText={periodText}
           isAdmin={isAdmin}
-          onOpenNota={(nota) => setOpenNotaId(nota.id)}
-          onOpenReceipts={setReceiptPurchaseId}
-          showUnits={historyKind.showUnits}
+          onOpenNota={(nota) => setOpenNotaRef({ kindKey: nota.kind || historyKind.key, id: nota.id })}
+          onOpenReceipts={(purchaseId, kindKey) => setReceiptRef({ kindKey: kindKey || historyKind.key, id: purchaseId })}
+          showUnits={listKind.showUnits}
+          showCategory={isAllTab}
         />
       )}
       {!history.isPending && !history.isError && !isNotaView && itemGroups.length > 0 && (
@@ -410,7 +434,7 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
           onEditItem={itemActions.startEdit}
           onDeleteItem={itemActions.removeItem}
           isDeleting={itemActions.isDeleting}
-          onOpenReceipts={setReceiptPurchaseId}
+          onOpenReceipts={openReceiptsOf}
           showUnits={historyKind.showUnits}
         />
       )}
@@ -423,20 +447,20 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
           onEditItem={itemActions.startEdit}
           onDeleteItem={itemActions.removeItem}
           isDeleting={itemActions.isDeleting}
-          onOpenReceipts={setReceiptPurchaseId}
+          onOpenReceipts={openReceiptsOf}
           showUnits={historyKind.showUnits}
           costLabel={historyKind.costLabel}
           showStock={hasStock(openGroup)}
         />
       )}
 
-      {receiptPurchaseId && (
+      {receiptRef && (
         <PurchaseReceiptsDialog
-          purchaseId={receiptPurchaseId}
+          purchaseId={receiptRef.id}
           attachments={receiptAttachments}
           isAdmin={isAdmin}
           onClose={closeReceipts}
-          kind={historyKind}
+          kind={PURCHASE_KINDS[receiptRef.kindKey]}
         />
       )}
 

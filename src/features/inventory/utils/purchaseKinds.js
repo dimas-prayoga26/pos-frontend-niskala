@@ -5,6 +5,7 @@ import {
   deleteSupplyPurchaseAttachment,
   deleteSupplyPurchaseDraft,
   deleteSupplyPurchaseItem,
+  getBelanjaNotas,
   getPurchaseDrafts,
   getPurchaseNotas,
   getPurchases,
@@ -88,13 +89,28 @@ export const PURCHASE_KINDS = {
   },
 };
 
-// Tabs of the Belanja history: bahan baku, then barang Lainnya per kategori.
+// The Semua history: posted nota of both kinds, one struk per belanja (a
+// belanja of bahan baku and barang Lainnya is saved as two nota that share a
+// belanjaKey). Per Struk only; each kind keeps its own tabs.
+export const BELANJA_HISTORY = {
+  key: "all",
+  label: "Semua",
+  showUnits: true,
+  historyKey: "belanja-notas",
+  listNotas: getBelanjaNotas,
+};
+// The history queries to refetch after a nota of this kind changed.
+export const historyKeysOf = (kind) => [kind.historyKey, BELANJA_HISTORY.historyKey];
+
+// Tabs of the Belanja history: Semua (the default), bahan baku, then barang
+// Lainnya per kategori.
 export const HISTORY_TABS = [
+  { key: "all", kindKey: "all", label: BELANJA_HISTORY.label, category: "" },
   { key: "raw", kindKey: "raw", label: PURCHASE_KINDS.raw.label, category: "" },
   ...SUPPLY_CATEGORIES.map((category) => ({ key: `supply:${category}`, kindKey: "supply", label: category, category })),
 ];
-// Views of the Belanja history, for every tab: Per Struk (each nota with its
-// barang, the default) or Per Item (one row per bahan or barang).
+// Views of the Belanja history: Per Struk (each nota with its barang, the
+// default) or Per Item (one row per bahan or barang); Semua has Per Struk only.
 export const HISTORY_VIEWS = [
   { key: "nota", label: "Per Struk" },
   { key: "item", label: "Per Item" },

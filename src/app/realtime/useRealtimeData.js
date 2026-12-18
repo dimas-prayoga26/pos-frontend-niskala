@@ -130,6 +130,7 @@ const buildHandlers = (queryClient) => {
     "shopping:changed": invalidate(
       "purchases",
       "supply-purchases",
+      "belanja-notas",
       "purchase-drafts",
       "purchase-summary",
       "shopping-suppliers",
