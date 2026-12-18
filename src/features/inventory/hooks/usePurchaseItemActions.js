@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { enqueueSnackbar } from "notistack";
-import { PURCHASE_KINDS } from "../utils/purchaseKinds";
+import { PURCHASE_KINDS, historyKeysOf } from "../utils/purchaseKinds";
 import { lineTotal, parseShoppingQuantity, unitPriceFromTotal } from "../utils/shopping";
 import { needsIsi } from "../utils/units";
 
@@ -18,7 +18,7 @@ const usePurchaseItemActions = (kind = PURCHASE_KINDS.raw, { merkPayloadOf } = {
   const refreshAfterItemChange = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: [kind.stockKey] }),
-      queryClient.invalidateQueries({ queryKey: [kind.historyKey] }),
+      ...historyKeysOf(kind).map((key) => queryClient.invalidateQueries({ queryKey: [key] })),
       queryClient.invalidateQueries({ queryKey: ["purchase-summary"] }),
       queryClient.invalidateQueries({ queryKey: ["shopping-merks"] }),
       queryClient.invalidateQueries({ queryKey: ["payment-sources"] }),

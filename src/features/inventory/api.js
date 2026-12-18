@@ -18,6 +18,7 @@ export {
   deleteSupplyPurchaseAttachment,
   deleteSupplyPurchaseDraft,
   deleteSupplyPurchaseItem,
+  getBelanjaNotas,
   getMerks,
   getPaymentSources,
   getPurchaseDrafts,

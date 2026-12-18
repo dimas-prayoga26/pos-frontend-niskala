@@ -1,21 +1,24 @@
 import * as XLSX from "xlsx-js-style";
 import { formatDayMonthYear } from "../../../shared/lib/dates";
 import { currency, quantityDisplay, signedCurrency } from "./format";
+import { strukAsNota } from "./belanjaStruk";
 import { notaFooterLines } from "./shopping";
 
 const EXPORT_PAGE_SIZE = 500;
 
-// Every posted nota of the tab, period and search (all pages) for an export.
+// Every posted nota of the tab, period and search (all pages) for an export;
+// on Semua every struk, as one nota (strukAsNota).
 export const fetchAllNotas = async (kind, params) => {
   const notas = [];
   let total = 0;
   let totalSpending = 0;
   for (let page = 1; page === 1 || notas.length < total; page += 1) {
     const data = (await kind.listNotas({ ...params, page, pageSize: EXPORT_PAGE_SIZE }))?.data?.data || {};
-    notas.push(...(data.notas || []));
+    const rows = data.notas || (data.struks || []).map(strukAsNota);
+    notas.push(...rows);
     total = Number(data.total || 0);
     totalSpending = Number(data.totalSpending || 0);
-    if (!data.notas?.length) break;
+    if (!rows.length) break;
   }
   return { notas, total, totalSpending };
 };
@@ -27,7 +30,7 @@ export const fetchAllNotas = async (kind, params) => {
 export const buildRekapRows = (notas, totalSpending, { showUnits = true } = {}) => {
   const rows = [];
   notas.forEach((nota) => {
-    const head = [formatDayMonthYear(nota.date), `#${nota.id}`, nota.supplierName];
+    const head = [formatDayMonthYear(nota.date), (nota.numbers || [nota.id]).map((number) => `#${number}`).join(" & "), nota.supplierName];
     nota.items.forEach((item, index) => {
       rows.push({
         kind: "item",
