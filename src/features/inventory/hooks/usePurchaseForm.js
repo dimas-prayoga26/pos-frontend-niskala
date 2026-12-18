@@ -5,7 +5,14 @@ import { getJakartaDateKey } from "../../../shared/lib/dates";
 import { signedCurrency } from "../utils/format";
 import { splitNota, sumNotaTotals } from "../utils/notaParts";
 import { DEFAULT_TAX_PERCENT, parsePercent } from "../utils/notaTotals";
-import { CATEGORY_OPTIONS, PURCHASE_CATEGORIES, PURCHASE_KINDS, RAW_CATEGORY, kindKeyOfCategory } from "../utils/purchaseKinds";
+import {
+  BELANJA_HISTORY,
+  CATEGORY_OPTIONS,
+  PURCHASE_CATEGORIES,
+  PURCHASE_KINDS,
+  RAW_CATEGORY,
+  kindKeyOfCategory,
+} from "../utils/purchaseKinds";
 import useMerkOptions from "./useMerkOptions";
 import {
   MAX_RECEIPTS_PER_PURCHASE,
@@ -95,7 +102,9 @@ const usePurchaseForm = ({
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
   // Same payload => same requestId, so a retried save cannot add stock twice.
-  // One per kind of nota: { raw: { signature, id }, supply: { signature, id } }.
+  // One per kind of nota: { raw: { signature, id }, supply: { signature, id } },
+  // and belanjaKey, shared by the two nota of a belanja of both kinds (kept
+  // when only the rest is saved again), so the history shows one struk.
   const submissions = useRef({});
   const receiptsRef = useRef(receipts);
   receiptsRef.current = receipts;
@@ -332,6 +341,7 @@ const usePurchaseForm = ({
       }),
       ...footer,
       status,
+      ...(!editingDraft && submissions.current.belanjaKey && { belanjaKey: submissions.current.belanjaKey }),
     };
     delete payload.taxEnabled;
     const signature = JSON.stringify(payload);
@@ -409,6 +419,9 @@ const usePurchaseForm = ({
       return;
     }
 
+    if (!editingDraft && notaParts.length > 1 && !submissions.current.belanjaKey) {
+      submissions.current.belanjaKey = createRequestId();
+    }
     lock.current = true;
     setSaving(true);
     try {
@@ -424,6 +437,7 @@ const usePurchaseForm = ({
         await Promise.all(
           [
             ...saved.flatMap(({ kind }) => [kind.stockKey, kind.historyKey]),
+            BELANJA_HISTORY.historyKey,
             "purchase-drafts",
             "purchase-summary",
             "shopping-suppliers",

@@ -152,6 +152,8 @@ export const getShoppingActivityLogs = (params) =>
   axiosWrapper.get("/api/shopping/activity-logs", { params });
 // The "Per Nota" history: posted nota with all their lines.
 export const getPurchaseNotas = (params) => axiosWrapper.get("/api/shopping/purchases/notas", { params });
+// Semua: posted nota of both kinds, one struk per belanja ({ struks, total, totalSpending }).
+export const getBelanjaNotas = (params) => axiosWrapper.get("/api/shopping/belanja-notas", { params });
 export const savePurchase = (data) => axiosWrapper.post("/api/shopping/purchases", data);
 // Draft nota: saved by staff, posted (approved) by an admin.
 export const getPurchaseDrafts = () => axiosWrapper.get("/api/shopping/purchases/drafts");

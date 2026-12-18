@@ -34,7 +34,8 @@ const usePurchaseHistory = (kind = PURCHASE_KINDS.raw, { category = "", view = "
         : undefined,
   });
   const historyData = history.data?.data?.data;
-  const notas = (isNota && historyData?.notas) || NO_ROWS;
+  // Semua (BELANJA_HISTORY) lists struks, each with the nota of its belanja.
+  const notas = (isNota && (historyData?.notas || historyData?.struks)) || NO_ROWS;
   const groups = (!isNota && historyData?.itemGroups) || NO_ROWS;
   const itemGroups = useMemo(() => (groups === NO_ROWS ? NO_ROWS : splitByKemasan(groups)), [groups]);
   const notaCount = isNota ? Number(historyData?.total || 0) : 0;
