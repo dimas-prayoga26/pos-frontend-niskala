@@ -3,9 +3,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SnackbarProvider } from "notistack";
 import { Provider } from "react-redux";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../src/https/index";
 import AppRoutes from "../../src/app/router/AppRoutes";
+import { SESSION_RETRY_DELAYS_MS } from "../../src/features/auth/hooks/useLoadSession";
 import { createTestStore } from "../renderWithProviders";
 
 vi.mock("../../src/https/index", async (importOriginal) => ({
@@ -18,8 +19,8 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
 
 const Location = () => <div data-testid="location">{useLocation().pathname}</div>;
 
-const renderApp = (route) => {
-  const store = createTestStore();
+const renderApp = (route, preloadedState) => {
+  const store = createTestStore(preloadedState);
   render(
     <Provider store={store}>
       <SnackbarProvider>
@@ -76,6 +77,36 @@ describe("app routing", () => {
     await waitFor(() => expect(api.logout).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/auth"));
     expect(store.getState().user.isAuth).toBe(false);
+  });
+
+  describe("when the server can't be reached", () => {
+    const realDelays = [...SESSION_RETRY_DELAYS_MS];
+    beforeAll(() => SESSION_RETRY_DELAYS_MS.splice(0, realDelays.length, 5, 5, 5, 5));
+    afterAll(() => SESSION_RETRY_DELAYS_MS.splice(0, realDelays.length, ...realDelays));
+
+    it("keeps trying after a refresh instead of opening the login page", async () => {
+      api.getUserData
+        .mockRejectedValueOnce({ response: { status: 508 } })
+        .mockRejectedValueOnce(new Error("Network Error"))
+        .mockResolvedValue({ data: { data: cashier } });
+      const store = renderApp("/orders");
+
+      expect(await screen.findByText("Menghubungkan ke server…")).toBeInTheDocument();
+      expect(screen.queryByText("Employee Login")).not.toBeInTheDocument();
+      expect(await screen.findByAltText("Niskala Coffee logo")).toBeInTheDocument();
+      expect(screen.getByTestId("location")).toHaveTextContent("/orders");
+      expect(api.getUserData).toHaveBeenCalledTimes(3);
+      expect(store.getState().user.isAuth).toBe(true);
+    });
+
+    it("keeps a logged-in cashier where they are", async () => {
+      api.getUserData.mockRejectedValue({ response: { status: 503 } });
+      const store = renderApp("/orders", { user: { ...cashier, isAuth: true } });
+
+      expect(await screen.findByAltText("Niskala Coffee logo")).toBeInTheDocument();
+      expect(screen.getByTestId("location")).toHaveTextContent("/orders");
+      expect(store.getState().user.isAuth).toBe(true);
+    });
   });
 
   it("renders the not-found route", async () => {

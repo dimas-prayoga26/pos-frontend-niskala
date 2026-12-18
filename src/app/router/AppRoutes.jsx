@@ -23,11 +23,13 @@ const ProtectedRoute = ({ children }) => {
 const protect = (page) => <ProtectedRoute>{page}</ProtectedRoute>;
 
 const AppRoutes = () => {
-  const isLoading = useLoadSession();
+  const { isLoading, isReconnecting } = useLoadSession();
   const location = useLocation();
   const { isAuth } = useSelector((state) => state.user);
 
-  if (isLoading) return <FullScreenLoader />;
+  if (isLoading) {
+    return <FullScreenLoader message={isReconnecting ? "Menghubungkan ke server…" : undefined} />;
+  }
 
   return (
     <>
