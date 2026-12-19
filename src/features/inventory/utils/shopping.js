@@ -197,12 +197,29 @@ export const buildPurchasePayload = (
 export const getLogActionLabel = (log) =>
   log.action === "create" ? "Tambah" : log.action === "delete" ? "Hapus" : "Edit";
 
-export const getLogDetail = (log) =>
-  log.action === "create"
+// What an Ubah Nota changed: "Tanggal 18 Desember 2026 -> 17 Desember 2026".
+const notaChanges = (before, after) =>
+  [
+    ["Tanggal", formatDayMonthYear(before.date), formatDayMonthYear(after.date)],
+    ["Toko", before.supplierName, after.supplierName],
+    ["Sumber", before.paymentMethod, after.paymentMethod],
+    ["Catatan", before.note || "-", after.note || "-"],
+  ]
+    .filter(([, from, to]) => from !== to)
+    .map(([label, from, to]) => `${label} ${from} -> ${to}`)
+    .join(", ");
+
+export const getLogDetail = (log) => {
+  if (log.newData?.nota) return notaChanges(log.oldData?.nota || {}, log.newData.nota);
+  return log.action === "create"
     ? `${quantityDisplay(log.newData?.quantity, log.newData?.unit)} ditambahkan, harga ${currency(log.newData?.unitPrice)}`
     : log.action === "delete"
       ? `${quantityDisplay(log.oldData?.quantity, log.oldData?.unit)} dihapus`
       : `${quantityDisplay(log.oldData?.quantity, log.oldData?.unit)} -> ${quantityDisplay(log.newData?.quantity, log.newData?.unit)}, ${currency(log.oldData?.unitPrice)} -> ${currency(log.newData?.unitPrice)}`;
+};
+
+// "#911 & #405": the number of a nota, or of each nota of a struk of Semua.
+export const notaNumbers = (nota) => (nota.numbers || [nota.id]).map((number) => `#${number}`).join(" & ");
 
 // "Dihapus admin · 3 November 2026 10:43": who deleted a line of a posted nota
 // and when (deletedAt as stored, "YYYY-MM-DD HH:mm:ss" in Jakarta time).

@@ -16,6 +16,7 @@ import { renderWithProviders } from "../renderWithProviders";
 
 vi.mock("../../src/https/index", async (importOriginal) => ({
   ...(await importOriginal()),
+  deletePostedNota: vi.fn(),
   deletePurchaseAttachment: vi.fn(),
   deletePurchaseDraft: vi.fn(),
   deletePurchaseItem: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   getSupplyPurchases: vi.fn(),
   savePurchase: vi.fn(),
   saveSupplyPurchase: vi.fn(),
+  updatePostedNota: vi.fn(),
   updatePurchaseDraft: vi.fn(),
   updatePurchaseItem: vi.fn(),
   uploadPurchaseAttachments: vi.fn(),
@@ -673,13 +675,13 @@ describe("shopping history", () => {
     // Each barang on its own row; the sumber pembayaran once for the nota.
     const gula = within(nota).getByText("Gula").closest("tr");
     // No Masuk Stok / COGS Setelah columns here; the barang detail shows the COGS.
-    expect(Array.from(gula.cells, (cell) => cell.textContent)).toEqual(["Gula", "Kasir (Tunai)", "2.000 gr", "Rp 15", "Rp 30.000"]);
+    expect(Array.from(gula.cells, (cell) => cell.textContent)).toEqual(["Gula", "Kasir (Tunai)", "2.000 gr", "Rp 15", "Rp 30.000", "UbahHapus"]);
     expect(screen.queryByRole("columnheader", { name: "Masuk Stok" })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "COGS Setelah" })).not.toBeInTheDocument();
     expect(within(nota).getByText("Kopi").closest("tr")).toHaveTextContent("1 kgRp 50.000Rp 50.000");
     // The Grand Total of every nota (12, on 2 pages) closes the table, under Jumlah.
     const footer = screen.getByText("TOTAL PENGELUARAN").closest("tr");
-    expect(Array.from(footer.cells, (cell) => cell.textContent)).toEqual([`TOTAL PENGELUARAN12 nota · Bulan Ini (${rangeLabel(thisMonth)})`, "Rp 30.227.346"]);
+    expect(Array.from(footer.cells, (cell) => cell.textContent)).toEqual([`TOTAL PENGELUARAN12 nota · Bulan Ini (${rangeLabel(thisMonth)})`, "Rp 30.227.346", ""]);
     expect(footer.cells[0].colSpan).toBe(4);
     expect(within(nota).getAllByText("Kasir (Tunai)")).toHaveLength(1);
     expect(within(nota).getByText("Kopi").closest("tr")).toHaveTextContent("1 kgRp 50.000Rp 50.000");
@@ -696,6 +698,104 @@ describe("shopping history", () => {
     fireEvent.change(screen.getByLabelText("Cari riwayat belanja"), { target: { value: "kop" } });
     await waitFor(() => expect(api.getPurchaseNotas).toHaveBeenLastCalledWith({ search: "kop", page: 1, ...thisMonth }));
     expect(api.getPurchases).not.toHaveBeenCalled();
+  });
+
+  describe("Aksi of a nota", () => {
+    const showNota = async (isAdmin = true, overrides = {}) => {
+      api.getPurchaseNotas.mockResolvedValue({ data: { data: { notas: [postedNota(7, overrides)], total: 1, page: 1 } } });
+      renderShopping(isAdmin);
+      return screen.findByRole("rowgroup", { name: "Nota #7 Pasar Uji" });
+    };
+    // Select2 also labels its own widget, so pick the native <select>.
+    const choose = (container, label, option) => {
+      const select = within(container).getAllByLabelText(label).find((element) => element.tagName === "SELECT");
+      act(() => {
+        $(select).val(option.id).trigger($.Event("select2:select", { params: { data: option } }));
+      });
+    };
+
+    it("is for admins only", async () => {
+      const nota = await showNota(false);
+      expect(screen.queryByRole("columnheader", { name: "Aksi" })).not.toBeInTheDocument();
+      expect(within(nota).queryByRole("button", { name: /nota #7/ })).not.toBeInTheDocument();
+    });
+
+    it("Ubah changes the tanggal, sending only what changed, and lists the nota again", async () => {
+      api.updatePostedNota.mockResolvedValue({ data: { success: true } });
+      const nota = await showNota();
+      fireEvent.click(within(nota).getByRole("button", { name: "Ubah nota #7" }));
+      // The nota itself (Detail Struk) stays closed.
+      const dialog = screen.getByRole("dialog", { name: "Ubah Nota #7" });
+      expect(screen.getAllByRole("dialog")).toHaveLength(1);
+      expect(within(dialog).getByRole("button", { name: "Simpan" })).toBeDisabled();
+
+      expect(within(dialog).getByLabelText("Tanggal")).toHaveValue("2026-09-15");
+      fireEvent.change(within(dialog).getByLabelText("Tanggal"), { target: { value: "2026-09-10" } });
+      const asked = api.getPurchaseNotas.mock.calls.length;
+      fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+      await waitFor(() => expect(api.updatePostedNota.mock.calls[0][0]).toEqual({ kind: "raw", id: 7, date: "2026-09-10" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      await waitFor(() => expect(api.getPurchaseNotas.mock.calls.length).toBeGreaterThan(asked));
+    });
+
+    it("Ubah changes the sumber pembayaran and the catatan, and takes a toko still to be made", async () => {
+      api.updatePostedNota.mockResolvedValue({ data: { success: true } });
+      const nota = await showNota();
+      fireEvent.click(within(nota).getByRole("button", { name: "Ubah nota #7" }));
+      const dialog = screen.getByRole("dialog", { name: "Ubah Nota #7" });
+      choose(dialog, "Sumber Pembayaran", { id: "2", text: "Niskala" });
+      choose(dialog, "Toko / Sumber", { id: "new:Toko Baru", text: "Toko Baru", newTag: true });
+      fireEvent.change(within(dialog).getByLabelText("Catatan (opsional)"), { target: { value: "" } });
+      await waitFor(() => expect(within(dialog).getByRole("button", { name: "Simpan" })).toBeEnabled());
+      await act(async () => {});
+      fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+      await waitFor(() =>
+        expect(api.updatePostedNota.mock.calls[0][0]).toEqual({ kind: "raw", id: 7, suplierName: "Toko Baru", paymentSourceId: 2, note: "" })
+      );
+    });
+
+    it("Hapus asks first, deletes only that nota, and keeps the question open when the server refuses", async () => {
+      api.deletePostedNota
+        .mockRejectedValueOnce({ response: { data: { message: "Stok Gula sudah terpakai." } } })
+        .mockResolvedValueOnce({ data: { success: true } });
+      const nota = await showNota();
+      fireEvent.click(within(nota).getByRole("button", { name: "Hapus nota #7" }));
+      const dialog = screen.getByRole("dialog", { name: "Hapus Nota #7?" });
+      expect(dialog).toHaveTextContent("Pasar UjiRp 111.00015 September 2026Gula, Kopi, Teh, Susu");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(api.deletePostedNota).not.toHaveBeenCalled();
+
+      fireEvent.click(within(nota).getByRole("button", { name: "Hapus nota #7" }));
+      const confirm = () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Hapus" }));
+      confirm();
+      expect(await screen.findByText("Stok Gula sudah terpakai.")).toBeInTheDocument();
+      expect(screen.getByRole("dialog", { name: "Hapus Nota #7?" })).toBeInTheDocument();
+      confirm();
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(api.deletePostedNota.mock.calls.map(([sent]) => sent)).toEqual([
+        { kind: "raw", id: 7, wholeStruk: false },
+        { kind: "raw", id: 7, wholeStruk: false },
+      ]);
+    });
+
+    it("shows in the History what an Ubah changed, and a nota since deleted", async () => {
+      const log = (id, overrides) => ({
+        id: `raw-${id}`, kind: "Bahan Baku", itemName: "Nota #7", supplierName: "Pasar Uji", userName: "Admin", createdAt: "2026-12-19T03:00:00Z", ...overrides,
+      });
+      const before = { date: "2026-12-17", supplierName: "Pasar Uji", paymentMethod: "Niskala", note: "" };
+      api.getShoppingActivityLogs.mockResolvedValue({
+        data: { data: { logs: [
+          log(2, { action: "delete", itemName: "Gula", oldData: { quantity: 2000, unit: "gr", unitPrice: 15, nota: before } }),
+          log(1, { action: "edit", oldData: { nota: before }, newData: { nota: { ...before, date: "2026-12-10", note: "Cup" } } }),
+        ], total: 2, page: 1, pageSize: 10 } },
+      });
+      await showNota();
+      fireEvent.click(screen.getByRole("button", { name: "History" }));
+      const dialog = await screen.findByRole("dialog", { name: "History Belanja" });
+      expect(await within(dialog).findByText("Tanggal 17 Desember 2026 -> 10 Desember 2026, Catatan - -> Cup")).toBeInTheDocument();
+      expect(within(dialog).getByText("2.000 gr dihapus")).toBeInTheDocument();
+    });
   });
 
   it("opens the Detail Struk of a nota: its lines, ongkir, diskon, PPN and total, with admin actions", async () => {
@@ -1441,13 +1541,22 @@ describe("belanja lainnya in the same form", () => {
     expect(api.getBelanjaNotas).toHaveBeenLastCalledWith({ search: "", page: 1, ...thisMonth });
     expect(api.getPurchaseNotas).not.toHaveBeenCalled();
     const lines = within(struk).getAllByRole("row").map((row) => Array.from(row.cells, (cell) => cell.textContent));
-    expect(lines[1]).toEqual(["Gula", "Kasir (Tunai)", "2.000 gr", "Rp 38", "Rp 76.000"]);
+    expect(lines[1]).toEqual(["Gula", "Kasir (Tunai)", "2.000 gr", "Rp 38", "Rp 76.000", "UbahHapus"]);
     expect(lines[2]).toEqual(["Gas LPGPerlengkapan", "2", "Rp 5.000", "Rp 10.000"]);
     // One ongkir and one total for the whole belanja.
     expect(lines[3]).toEqual(["Ongkir", "1", "Rp 3.000", "Rp 3.000"]);
     expect(lines[4]).toEqual(["Total", "Rp 89.000"]);
     expect(within(struk).getByRole("button", { name: "Bukti (1)" })).toBeInTheDocument();
     expect(document.querySelector("tfoot")).toHaveTextContent("TOTAL PENGELUARAN1 struk");
+
+    // On Semua, Hapus takes the whole struk: both its nota.
+    api.deletePostedNota.mockResolvedValue({ data: { success: true } });
+    fireEvent.click(within(struk).getByRole("button", { name: "Hapus nota #24 & #25" }));
+    const question = screen.getByRole("dialog", { name: "Hapus Nota #24 & #25?" });
+    expect(question).toHaveTextContent("Rp 89.000");
+    fireEvent.click(within(question).getByRole("button", { name: "Hapus" }));
+    await waitFor(() => expect(api.deletePostedNota.mock.calls[0][0]).toEqual({ kind: "raw", id: 24, wholeStruk: true }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     // A line opens the Detail Struk of its own nota.
     fireEvent.click(within(struk).getByRole("button", { name: "Gas LPG" }));
@@ -1569,7 +1678,7 @@ describe("belanja lainnya in the same form", () => {
       .map((row) => Array.from(row.cells, (cell) => cell.textContent));
     expect(rows).toEqual([
       ["Shopee15 September 2026 · Nota #40 · Dibuat Kasir Uji · Diposting Admin UjiCatatan: Belanja mingguan+ Bukti"],
-      ["Spork (Sendok + Garpu) dengan Plastik Pembungkus untuk Makanan", "Niskala", "500", "Rp 275", "Rp 137.500"],
+      ["Spork (Sendok + Garpu) dengan Plastik Pembungkus untuk Makanan", "Niskala", "500", "Rp 275", "Rp 137.500", "UbahHapus"],
       ["Cutlery Set untuk Catering (Sendok, Garpu Tisu, tusuk Gigi)", "500", "Rp 505", "Rp 252.500"],
       ["Ongkir", "1", "Rp 336", "Rp 336"],
       ["Total", "Rp 390.336"],
