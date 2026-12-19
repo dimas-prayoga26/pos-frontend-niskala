@@ -24,7 +24,8 @@ const Dashboard = () => {
   // Pengaturan → API.
   const loyalty = useLoyaltyEnabled();
   const showMembers = loyalty.enabled;
-  const [activeTab, setActiveTab] = useState("metrics");
+  // Metrik and Pengeluaran are for admins; kasir open on Stok Bahan.
+  const [activeTab, setActiveTab] = useState(isAdmin ? "metrics" : "stock");
   // Bahan baku a Catat Masak is short of ({ stockItemId, unit }): Belanja
   // Bahan opens Tambah Belanja with them. Any tab click drops them.
   const [restockItems, setRestockItems] = useState(null);
@@ -39,7 +40,7 @@ const Dashboard = () => {
   });
 
   // Draft nota waiting for an admin to post them.
-  const draftCount = usePurchaseDraftCount();
+  const draftCount = usePurchaseDraftCount({ enabled: isAdmin });
 
   // Bahan baku to restock: running low or already at/below the minimum.
   const lowStockCount = useMemo(() => {
@@ -49,12 +50,12 @@ const Dashboard = () => {
 
   // Metrik holds Ringkasan and Menu Paling Laku, Menu the menus and every
   // promo, Member Stamp Card the stamp card's members, stamps and rewards;
-  // Pengaturan is the gear at the end of the bar. Pengaturan: admins only;
-  // in Menu kasir add but change or delete nothing.
+  // Pengaturan is the gear at the end of the bar. Metrik, Pengeluaran and
+  // Pengaturan: admins only; in Menu kasir add but change or delete nothing.
   const tabs = [
-    { key: "metrics", label: "Metrik" },
+    ...(isAdmin ? [{ key: "metrics", label: "Metrik" }] : []),
     { key: "stock", label: "Stok Bahan", badge: lowStockCount },
-    { key: "shopping", label: "Pengeluaran", badge: draftCount },
+    ...(isAdmin ? [{ key: "shopping", label: "Pengeluaran", badge: draftCount }] : []),
     { key: "menu", label: "Menu" },
     ...(showMembers ? [{ key: "members", label: "Member Stamp Card" }] : []),
     { key: "recap", label: "Rekap" },
@@ -109,17 +110,22 @@ const Dashboard = () => {
         </nav>
       </div>
 
-      {activeTab === "metrics" && <MetricsTab />}
+      {activeTab === "metrics" && isAdmin && <MetricsTab />}
       {activeTab === "stock" && (
         <StockManagement
           createItem={createStockItem}
-          onRestock={(items) => {
-            setActiveTab("shopping");
-            setRestockItems(items);
-          }}
+          // Buying what a Catat Masak is short of: in Pengeluaran, so admins.
+          onRestock={
+            isAdmin
+              ? (items) => {
+                  setActiveTab("shopping");
+                  setRestockItems(items);
+                }
+              : undefined
+          }
         />
       )}
-      {activeTab === "shopping" && <ShoppingPage restockItems={restockItems} />}
+      {activeTab === "shopping" && isAdmin && <ShoppingPage restockItems={restockItems} />}
       {activeTab === "menu" && (
         <MenuTab
           canManage={isAdmin}

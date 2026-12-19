@@ -2,7 +2,7 @@ import * as XLSX from "xlsx-js-style";
 import { formatDayMonthYear } from "../../../shared/lib/dates";
 import { currency, quantityDisplay, signedCurrency } from "./format";
 import { strukAsNota } from "./belanjaStruk";
-import { notaFooterLines } from "./shopping";
+import { notaFooterLines, notaNumbers } from "./shopping";
 
 const EXPORT_PAGE_SIZE = 500;
 
@@ -30,7 +30,7 @@ export const fetchAllNotas = async (kind, params) => {
 export const buildRekapRows = (notas, totalSpending, { showUnits = true } = {}) => {
   const rows = [];
   notas.forEach((nota) => {
-    const head = [formatDayMonthYear(nota.date), (nota.numbers || [nota.id]).map((number) => `#${number}`).join(" & "), nota.supplierName];
+    const head = [formatDayMonthYear(nota.date), notaNumbers(nota), nota.supplierName];
     nota.items.forEach((item, index) => {
       rows.push({
         kind: "item",

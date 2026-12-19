@@ -279,11 +279,14 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("shows Belanja, Menu and Member Stamp Card to kasir, who write draft nota", async () => {
+  it("hides Metrik and Pengeluaran from kasir, who open on Stok Bahan and ask nothing of them", async () => {
+    api.getPurchaseDrafts.mockClear();
+    api.getSupplyPurchaseDrafts.mockClear();
     renderWithProviders(<Dashboard />, { preloadedState: user("Cashier") });
     expect(await screen.findByRole("button", { name: "Member Stamp Card" })).toBeInTheDocument();
-    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Pengeluaran", "Menu", "Member Stamp Card", "Rekap"]);
-    fireEvent.click(await screen.findByRole("button", { name: "Pengeluaran 2" }));
-    expect(screen.getByRole("button", { name: "Tambah Belanja" })).toBeInTheDocument();
+    expect(menuNames().map((name) => name.replace(/\s*\d+$/, ""))).toEqual(["Stok Bahan", "Menu", "Member Stamp Card", "Rekap"]);
+    expect(screen.getByRole("button", { name: /^Stok Bahan/ })).toHaveAttribute("aria-current", "page");
+    expect(api.getPurchaseDrafts).not.toHaveBeenCalled();
+    expect(api.getSupplyPurchaseDrafts).not.toHaveBeenCalled();
   });
 });

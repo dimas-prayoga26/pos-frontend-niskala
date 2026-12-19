@@ -7,6 +7,7 @@ import usePurchaseForm from "../hooks/usePurchaseForm";
 import usePurchaseHistory from "../hooks/usePurchaseHistory";
 import usePurchaseItemActions from "../hooks/usePurchaseItemActions";
 import usePurchaseItemDetail from "../hooks/usePurchaseItemDetail";
+import usePurchaseNotaActions from "../hooks/usePurchaseNotaActions";
 import { DEFAULT_PERIOD, PERIOD_OPTIONS, periodRange, rangeLabel, rangeParams } from "../utils/periods";
 import { exportRekapToExcel, fetchAllNotas, openPrintWindow, printRekap } from "../utils/purchaseExport";
 import { strukAsNota } from "../utils/belanjaStruk";
@@ -16,7 +17,9 @@ import PurchaseFormDialog from "./shopping/PurchaseFormDialog";
 import PurchaseHistoryDialog from "./shopping/PurchaseHistoryDialog";
 import PurchaseHistoryTable from "./shopping/PurchaseHistoryTable";
 import PurchaseItemEditDialog from "./shopping/PurchaseItemEditDialog";
+import PurchaseNotaDeleteDialog from "./shopping/PurchaseNotaDeleteDialog";
 import PurchaseNotaDialog from "./shopping/PurchaseNotaDialog";
+import PurchaseNotaEditDialog from "./shopping/PurchaseNotaEditDialog";
 import PurchaseNotaTable from "./shopping/PurchaseNotaTable";
 import PurchasePeriodBar from "./shopping/PurchasePeriodBar";
 import PurchaseSummaryCards from "./shopping/PurchaseSummaryCards";
@@ -41,11 +44,12 @@ const toggleClass = (active) =>
 // and COGS, or Harga Rata-rata for Lainnya), both closed by TOTAL PENGELUARAN.
 // Clicking a nota opens its Detail Struk (its lines, where admins change or
 // delete one); a Per Item row, or the Riwayat of a line, opens the barang
-// detail: stok, COGS, riwayat and log, with the same actions. A period filter (default
+// detail: stok, COGS, riwayat and log, with the same actions. The Aksi column
+// changes (tanggal, toko, sumber, catatan) or deletes a whole nota. A period filter (default
 // Bulan Ini) narrows the history and its TOTAL PENGELUARAN, except Peralatan
 // (assets, lifetime), and exports it to Excel or PDF. Summary cards show the
-// spending of the period per kind and the lifetime value of the assets. Every staff member may
-// save a draft; only admins post. See SHOPPING.md in pos-backend.
+// spending of the period per kind and the lifetime value of the assets. Admins
+// only (the menu is hidden from kasir). See SHOPPING.md in pos-backend.
 // restockItems ({ stockItemId, unit }) open Tambah Belanja at once with
 // a line for each.
 export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS, isAdmin, restockItems }) {
@@ -96,7 +100,7 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
   const merkList = merks.data?.data?.data || NO_ITEMS;
   // The merk picked or created while editing a posted line.
   const editMerk = useMerkOptions(merkList);
-  // Active sources; kasir get them without saldo.
+  // Active sources, with their saldo.
   const paymentSources = useQuery({
     queryKey: ["payment-sources", "active"],
     queryFn: () => getPaymentSources(),
@@ -140,6 +144,7 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
   // The barang whose detail is open: a line of a struk, or a Per Item row.
   const openGroup = notaLine ? itemDetail.group : selectedGroup;
   const itemActions = usePurchaseItemActions(historyKind, { merkPayloadOf: editMerk.payloadOf });
+  const notaActions = usePurchaseNotaActions();
   // Barang Lainnya other than Peralatan are spent, not kept: no stok, nilai
   // asset or harga rata-rata.
   const hasStock = useCallback(
@@ -215,9 +220,13 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
     draftReceipts && drafts.find((draft) => draft.kind === draftReceipts.kind && draft.id === draftReceipts.id);
   const { editingItem, setEditingItem } = itemActions;
 
+  const isDialogOpen = Boolean(
+    showForm || openGroup || openNota || editingItem || notaActions.editing || notaActions.deleting
+  );
+
   // Lock page scrolling while any dialog is open.
   useEffect(() => {
-    if (!showForm && !openGroup && !openNota && !editingItem) return undefined;
+    if (!isDialogOpen) return undefined;
 
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -225,7 +234,7 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
     return () => {
       document.body.style.overflow = previous;
     };
-  }, [showForm, openGroup, openNota, editingItem]);
+  }, [isDialogOpen]);
 
   // The open nota left the page (another period, search or page): close it.
   useEffect(() => {
@@ -385,6 +394,8 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
           isAdmin={isAdmin}
           onOpenNota={(nota) => setOpenNotaRef({ kindKey: nota.kind || historyKind.key, id: nota.id })}
           onOpenReceipts={(purchaseId, kindKey) => setReceiptRef({ kindKey: kindKey || historyKind.key, id: purchaseId })}
+          onEditNota={notaActions.startEdit}
+          onDeleteNota={notaActions.startDelete}
           showUnits={listKind.showUnits}
           showCategory={isAllTab}
         />
@@ -493,6 +504,25 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
               : editMerk.optionsFor(historyKind.key, editingItem[historyKind.itemIdKey] ?? openGroup?.stockItemId)
           }
           onCreateMerk={editMerk.create}
+        />
+      )}
+
+      {notaActions.editing && (
+        <PurchaseNotaEditDialog
+          nota={notaActions.editing}
+          suppliers={suppliers.data?.data?.data || NO_ITEMS}
+          paymentSources={paymentSources.data?.data?.data || NO_SOURCES}
+          onSave={notaActions.saveEdit}
+          onClose={notaActions.cancelEdit}
+          isSaving={notaActions.isSaving}
+        />
+      )}
+      {notaActions.deleting && (
+        <PurchaseNotaDeleteDialog
+          nota={notaActions.deleting}
+          onConfirm={notaActions.confirmDelete}
+          onCancel={notaActions.cancelDelete}
+          isDeleting={notaActions.isDeleting}
         />
       )}
 
