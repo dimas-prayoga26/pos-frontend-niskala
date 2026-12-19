@@ -154,8 +154,15 @@ export const getShoppingActivityLogs = (params) =>
 export const getPurchaseNotas = (params) => axiosWrapper.get("/api/shopping/purchases/notas", { params });
 // Semua: posted nota of both kinds, one struk per belanja ({ struks, total, totalSpending }).
 export const getBelanjaNotas = (params) => axiosWrapper.get("/api/shopping/belanja-notas", { params });
+// Aksi of a posted nota (admins). kind: raw or supply; the data only what
+// changed (date, suplierId or suplierName, paymentSourceId, note).
+export const updatePostedNota = ({ kind, id, ...data }) =>
+  axiosWrapper.patch(`/api/shopping/belanja-notas/${kind}/${id}`, data);
+// wholeStruk: the other nota of its struk goes too.
+export const deletePostedNota = ({ kind, id, wholeStruk = false }) =>
+  axiosWrapper.delete(`/api/shopping/belanja-notas/${kind}/${id}`, { params: wholeStruk ? { struk: 1 } : {} });
 export const savePurchase = (data) => axiosWrapper.post("/api/shopping/purchases", data);
-// Draft nota: saved by staff, posted (approved) by an admin.
+// Draft nota, waiting to be posted.
 export const getPurchaseDrafts = () => axiosWrapper.get("/api/shopping/purchases/drafts");
 export const updatePurchaseDraft = ({ id, ...data }) => axiosWrapper.put(`/api/shopping/purchases/${id}`, data);
 export const deletePurchaseDraft = (id) => axiosWrapper.delete(`/api/shopping/purchases/${id}`);
