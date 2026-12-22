@@ -5,7 +5,7 @@ import { PURCHASE_KINDS, historyKeysOf } from "../utils/purchaseKinds";
 import { lineTotal, parseShoppingQuantity, unitPriceFromTotal } from "../utils/shopping";
 import { needsIsi } from "../utils/units";
 
-const EMPTY_EDIT_FORM = { quantity: "", unit: "", packSize: "", unitPrice: "", merkId: "" };
+const EMPTY_EDIT_FORM = { quantity: "", unit: "", packSize: "", unitPrice: "", merkId: "", note: "" };
 
 // Edit and delete of a single purchase line (admin only). Both change stock on
 // the server, so stock items and purchases are refetched afterwards.
@@ -68,6 +68,7 @@ const usePurchaseItemActions = (kind = PURCHASE_KINDS.raw, { merkPayloadOf } = {
       packSize: keepsIsi ? String(item.packSize) : "",
       unitPrice: String(item.total ?? ""),
       merkId: item.merkId || "",
+      note: item.note || "",
     });
   };
 
@@ -100,6 +101,8 @@ const usePurchaseItemActions = (kind = PURCHASE_KINDS.raw, { merkPayloadOf } = {
     }
 
     const merkChanged = String(editForm.merkId || "") !== String(editingItem.merkId || "");
+    const note = String(editForm.note || "").trim();
+    const noteChanged = note !== (editingItem.note || "");
     updateItemMutation.mutate({
       id: editingItem.id,
       quantity,
@@ -112,6 +115,8 @@ const usePurchaseItemActions = (kind = PURCHASE_KINDS.raw, { merkPayloadOf } = {
       // A changed merk: the chosen one, or an empty one to drop it. The
       // server keeps the merk when none is sent.
       ...(merkPayloadOf && merkChanged && { merkId: "", ...merkPayloadOf(editForm.merkId) }),
+      // The catatan only when changed ("" clears it); kept otherwise.
+      ...(noteChanged && { note }),
     });
   };
 

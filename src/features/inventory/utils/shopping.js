@@ -14,7 +14,9 @@ let rowKey = 0;
 // barang the line offers; stockItemId holds the chosen one; merkId its merk
 // (bahan baku only, optional, "draft:" for a new one). packSize/packUnit (Isi per Kemasan, bahan
 // baku: the qty is packages of packSize packUnit each) are no longer asked by
-// the form; they only stay on a draft saved with them.
+// the form; they only stay on a draft saved with them. note: the catatan of the
+// barang (optional, LINE_NOTE_MAX).
+export const LINE_NOTE_MAX = 255;
 export const blankRow = (category = RAW_CATEGORY) => ({
   key: ++rowKey,
   stockItemId: "",
@@ -25,6 +27,7 @@ export const blankRow = (category = RAW_CATEGORY) => ({
   packSize: "",
   packUnit: "",
   unitPrice: "",
+  note: "",
 });
 
 // "1 dus (isi 24 botol)", or "2.000 gr" for a line bought without isi.
@@ -168,7 +171,7 @@ export const buildPurchasePayload = (
   return {
     ...details,
     ...(supplierDraft ? { suplierName: supplierDraft.name } : { suplierId }),
-    items: rows.map(({ stockItemId, merkId, category, quantity, unit, packSize, packUnit, unitPrice }) => {
+    items: rows.map(({ stockItemId, merkId, category, quantity, unit, packSize, packUnit, unitPrice, note }) => {
       const draft = extraItems.find((item) => item.id === stockItemId);
       const parsedQuantity = parseShoppingQuantity(quantity);
 
@@ -189,6 +192,8 @@ export const buildPurchasePayload = (
         // The harga total as typed: the server keeps it even when the price per
         // gr or ml has more than 2 decimals (19.000 ml for Rp 8.000).
         total: lineTotal({ unitPrice }),
+        // Catatan of the barang, only when typed.
+        ...(String(note || "").trim() && { note: String(note).trim() }),
       };
     }),
   };

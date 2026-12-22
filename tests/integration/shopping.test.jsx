@@ -454,6 +454,56 @@ describe("shopping history", () => {
     );
   });
 
+  it("lays each barang of Tambah Belanja on one line with its own Catatan", async () => {
+    renderShopping(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Tambah Belanja" }));
+    const form = screen.getByRole("dialog");
+    // Column titles once, for wide screens, out of the accessibility tree.
+    const titles = form.querySelector('[aria-hidden="true"].lg\\:grid');
+    expect(Array.from(titles.children, (cell) => cell.textContent)).toEqual([
+      "Kategori", "Nama Barang", "Merk", "Gramasi", "Satuan", "Harga Total", "Catatan", "Jumlah", "",
+    ]);
+    // No "Barang 1" heading or Hapus text: an icon at the end of the line.
+    expect(within(form).queryByText("Barang 1")).not.toBeInTheDocument();
+    expect(within(form).getByRole("button", { name: "Hapus barang 1" })).toBeDisabled();
+    fireEvent.change(within(form).getByLabelText("Catatan barang 1"), { target: { value: "untuk event" } });
+    expect(within(form).getByLabelText("Catatan barang 1")).toHaveValue("untuk event");
+    expect(within(form).getByLabelText("Catatan barang 1")).toHaveAttribute("maxLength", "255");
+    // The nota's own Catatan stays apart.
+    expect(within(form).getByLabelText("Catatan (opsional)")).toHaveValue("");
+    fireEvent.click(within(form).getByRole("button", { name: "+ Tambah Barang" }));
+    expect(within(form).getAllByTestId("purchase-line")).toHaveLength(2);
+    expect(within(form).getByLabelText("Catatan barang 2")).toHaveValue("");
+    fireEvent.click(within(form).getByRole("button", { name: "Hapus barang 2" }));
+    expect(within(form).getAllByTestId("purchase-line")).toHaveLength(1);
+  });
+
+  it("shows the catatan of a barang under its name and lets admins change it", async () => {
+    api.updatePurchaseItem.mockResolvedValue({ data: { success: true } });
+    const nota = postedNota(7);
+    nota.items[0] = { ...nota.items[0], note: "untuk event Sabtu" };
+    api.getPurchaseNotas.mockResolvedValue({ data: { data: { notas: [nota], total: 1, page: 1 } } });
+    renderShopping(true);
+    const struk = await screen.findByRole("rowgroup", { name: "Nota #7 Pasar Uji" });
+    expect(within(struk).getByText("Gula").closest("td")).toHaveTextContent("untuk event Sabtu");
+    expect(within(struk).getByText("Kopi").closest("td")).not.toHaveTextContent("untuk event");
+    fireEvent.click(within(struk).getByText("Gula").closest("tr"));
+    const detail = screen.getByRole("dialog", { name: "Detail Struk #7 Pasar Uji" });
+    expect(within(detail).getByText("Catatan: untuk event Sabtu")).toBeInTheDocument();
+
+    fireEvent.click(within(detail).getByRole("button", { name: "Ubah Gula" }));
+    const editForm = screen.getByText(/^Edit Belanja/).closest("form");
+    const note = within(editForm).getByLabelText("Catatan barang");
+    expect(note).toHaveValue("untuk event Sabtu");
+    fireEvent.change(note, { target: { value: "  untuk event Minggu " } });
+    fireEvent.click(within(editForm).getByRole("button", { name: "Simpan" }));
+    await waitFor(() =>
+      expect(api.updatePurchaseItem.mock.calls[0][0]).toEqual({
+        id: 71, quantity: 2000, unit: "gr", unitPrice: 15, total: 30000, note: "untuk event Minggu",
+      })
+    );
+  });
+
   it("hides admin actions for cashiers and validates an empty purchase form", async () => {
     const { unmount } = await openGulaDetail(false);
     expect(screen.queryByRole("button", { name: "Update" })).not.toBeInTheDocument();
@@ -504,7 +554,9 @@ describe("shopping history", () => {
     });
     await waitFor(() => expect(within(form).getByLabelText("Satuan")).toHaveValue("galon"));
     expect(unitOptions()).toEqual(["galon"]);
-    expect(form).toHaveTextContent("Satuan stok: galon. Isi gramasi sesuai satuan stok");
+    // The stock unit is a hint on the Gramasi, no line of text under the barang.
+    expect(within(form).getByLabelText("Gramasi")).toHaveAttribute("title", "Satuan stok: galon");
+    expect(form).not.toHaveTextContent("Isi gramasi sesuai satuan stok");
   });
 
   it("offers the merk bought for the barang first once it is picked", async () => {
@@ -1769,6 +1821,43 @@ describe("belanja lainnya in the same form", () => {
       // Still the belanja of the nota already saved.
       expect(api.savePurchase.mock.calls[1][0].belanjaKey).toBe(api.saveSupplyPurchase.mock.calls[0][0].belanjaKey);
       expect(onSaved).toHaveBeenCalledWith("raw", "posted", "");
+    });
+
+    it("sends the catatan of each barang with its own nota, and a draft brings it back", async () => {
+      api.savePurchase.mockResolvedValue({ data: { data: { id: 44 } } });
+      api.saveSupplyPurchase.mockResolvedValue({ data: { data: { id: 21 } } });
+      const result = renderForm();
+      fillMixed(result);
+      act(() => {
+        result.current.updateRow(result.current.rows[0].key, { note: "  untuk event  " });
+        result.current.updateRow(result.current.rows[1].key, { note: "   " });
+      });
+      // Changing the kategori keeps the catatan typed.
+      act(() => result.current.changeCategory(result.current.rows[1], "Promosi"));
+      act(() => result.current.updateRow(result.current.rows[1].key, { stockItemId: 31, quantity: "1", unitPrice: "10000" }));
+      expect(result.current.rows[0].note).toBe("  untuk event  ");
+      await act(() => result.current.submit({ preventDefault() {} }));
+
+      expect(api.savePurchase.mock.calls[0][0].items).toEqual([
+        expect.objectContaining({ stockItemId: 5, note: "untuk event" }),
+      ]);
+      // A blank catatan is not sent.
+      expect(api.saveSupplyPurchase.mock.calls[0][0].items[0]).not.toHaveProperty("note");
+
+      act(() =>
+        result.current.loadDraft({
+          id: 9,
+          kind: "raw",
+          date: "2026-10-01",
+          suplierId: 1,
+          items: [
+            { stockItemId: 5, quantity: 1, unit: "kg", total: 15000, note: "stok cadangan" },
+            { stockItemId: 6, quantity: 1, unit: "kg", total: 50000 },
+          ],
+          attachments: [],
+        })
+      );
+      expect(result.current.rows.map((row) => row.note)).toEqual(["stok cadangan", ""]);
     });
 
     it("saves nothing when the first nota is refused", async () => {
