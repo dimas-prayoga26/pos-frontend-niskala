@@ -157,6 +157,7 @@ const PurchaseNotaTable = ({
                     {showCategory && item.category && (
                       <span className="ml-2 rounded bg-[#2a2a2a] px-1.5 py-0.5 text-[11px] text-[#ababab]">{item.category}</span>
                     )}
+                    {item.note && <p className="mt-0.5 text-xs italic text-[#ababab]">{item.note}</p>}
                   </td>
                   {index === 0 && sourceCell}
                   <td className="whitespace-nowrap p-3 text-right">{quantityOf(item)}</td>
