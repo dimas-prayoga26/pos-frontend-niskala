@@ -454,16 +454,20 @@ describe("shopping history", () => {
     );
   });
 
-  it("lays each barang of Tambah Belanja on one line with its own Catatan", async () => {
+  it("lays each barang of Tambah Belanja in a small card that grows downward, with its own Catatan", async () => {
     renderShopping(true);
     fireEvent.click(await screen.findByRole("button", { name: "Tambah Belanja" }));
     const form = screen.getByRole("dialog");
-    // Column titles once, for wide screens, out of the accessibility tree.
-    const titles = form.querySelector('[aria-hidden="true"].lg\\:grid');
-    expect(Array.from(titles.children, (cell) => cell.textContent)).toEqual([
-      "Kategori", "Nama Barang", "Merk", "Gramasi", "Satuan", "Harga Total", "Catatan", "Jumlah", "",
+    // Every field keeps its own label in the card: no row of column titles to stretch across.
+    const [line] = within(form).getAllByTestId("purchase-line");
+    const labels = Array.from(line.querySelectorAll("span.text-xs"), (label) =>
+      label.textContent.replace(/\s+/g, " ").trim()
+    ).filter((text) => !text.startsWith("("));
+    expect(labels).toEqual([
+      "Kategori", "Nama Barang", "Merk (opsional)", "Gramasi", "Satuan", "Harga Total", "Catatan (opsional)", "Jumlah",
     ]);
-    // No "Barang 1" heading or Hapus text: an icon at the end of the line.
+    expect(form.querySelector(".uppercase.tracking-wide.lg\\:grid")).toBeNull();
+    // No "Barang 1" heading or Hapus text: an icon in the card.
     expect(within(form).queryByText("Barang 1")).not.toBeInTheDocument();
     expect(within(form).getByRole("button", { name: "Hapus barang 1" })).toBeDisabled();
     fireEvent.change(within(form).getByLabelText("Catatan barang 1"), { target: { value: "untuk event" } });
