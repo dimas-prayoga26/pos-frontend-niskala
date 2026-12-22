@@ -74,6 +74,7 @@ const PurchaseNotaDialog = ({
                   {quantityOf(item)}
                   {hasUnitPrice(item) && ` × ${currency(item.unitPrice)}`}
                 </p>
+                {item.note && <p className="text-xs italic text-[#ababab]">Catatan: {item.note}</p>}
                 <div className="mt-1 flex gap-3">
                   <button
                     type="button"

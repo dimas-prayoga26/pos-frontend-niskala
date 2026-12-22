@@ -295,6 +295,7 @@ const usePurchaseForm = ({
         packSize: item.packSize ? String(item.packSize) : "",
         packUnit: item.packUnit || "",
         unitPrice: String(Math.round(Number(item.total || 0))),
+        note: item.note || "",
       }))
     );
     setEditingDraft({ id: draft.id, kind: draftKind.key, attachments: draft.attachments || [] });

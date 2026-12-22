@@ -1,6 +1,7 @@
 import CreatableSelect2 from "../../../../shared/ui/CreatableSelect2";
+import OptionalTag from "../../../../shared/ui/OptionalTag";
 import { formatRupiahInput, quantityDisplay } from "../../utils/format";
-import { editUnitOptionsFor, parseShoppingQuantity } from "../../utils/shopping";
+import { LINE_NOTE_MAX, editUnitOptionsFor, parseShoppingQuantity } from "../../utils/shopping";
 import { convertQuantity, isSameUnit, measuredBaseUnit, needsIsi, switchesStockUnit } from "../../utils/units";
 import { buttonClass, inputClass } from "./styles";
 
@@ -134,6 +135,19 @@ const PurchaseItemEditDialog = ({
               className={inputClass}
             />
           </label>
+        </div>
+        <div className="mt-4">
+          <span className="mb-1 block text-sm" aria-hidden="true">
+            Catatan <OptionalTag />
+          </span>
+          <input
+            type="text"
+            maxLength={LINE_NOTE_MAX}
+            value={form.note ?? ""}
+            onChange={(event) => onChange({ note: event.target.value })}
+            aria-label="Catatan barang"
+            className={inputClass}
+          />
         </div>
 
         {showUnits && !spendingOnly && (

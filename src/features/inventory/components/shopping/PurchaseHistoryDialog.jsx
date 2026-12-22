@@ -153,7 +153,10 @@ const PurchaseHistoryDialog = ({
                         </button>
                       )}
                     </td>
-                    <td className="p-2">{item.supplierName}</td>
+                    <td className="p-2">
+                      {item.supplierName}
+                      {item.itemNote && <p className="text-xs italic text-[#ababab]">{item.itemNote}</p>}
+                    </td>
                     <td className="p-2">{item.merkName || <span className="text-[#ababab]">-</span>}</td>
                     <td className="p-2">
                       {showUnits ? packedQuantityLabel(item.quantity, item.unit, item.packSize, item.stockUnit) : qty(item.quantity, item.unit)}
@@ -184,7 +187,8 @@ const PurchaseHistoryDialog = ({
                         <div className="flex justify-end gap-2">
                           <button
                             type="button"
-                            onClick={() => onEditItem(item)}
+                            // Here note is the nota's catatan; the barang's is itemNote.
+                            onClick={() => onEditItem({ ...item, note: item.itemNote || "" })}
                             className="rounded-md bg-[#2b2b2b] px-3 py-1.5 text-sm font-semibold text-[#f5f5f5] hover:bg-[#3a3a3a]"
                           >
                             Update
