@@ -48,7 +48,7 @@ const toggleClass = (active) =>
 // changes (tanggal, toko, sumber, catatan) or deletes a whole nota. A period filter (default
 // Bulan Ini) narrows the history of every tab and its TOTAL PENGELUARAN, and
 // exports it to Excel or PDF. Summary cards show the
-// spending of the period per kind and the lifetime value of the assets. Admins
+// spending of the period per kind. Admins
 // only (the menu is hidden from kasir). See SHOPPING.md in pos-backend.
 // restockItems ({ stockItemId, unit }) open Tambah Belanja at once with
 // a line for each.

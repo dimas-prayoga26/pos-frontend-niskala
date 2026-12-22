@@ -4,15 +4,14 @@ import { getSummaryDateRangeLabel } from "../../../orders/utils/orderFilters";
 import { currency } from "../../utils/format";
 
 // Area Widget Ringkasan of the Belanja page (GET /api/shopping/summary): what
-// went out in the period per kind of belanja, and the value of the Peralatan
-// (assets, lifetime, whatever the period). Laid out like the summary cards of
-// Rekap (new): coloured cards in a row that slides, the period on a line under
-// each title.
+// went out in the period per kind of belanja. Laid out like the summary cards
+// of Rekap (new): coloured cards in a row that slides, the period on a line
+// under each title. Peralatan is bought as an asset; the lifetime Valuasi Aset
+// card was removed (2026-12-22).
 const CARDS = [
   { key: "bahanBaku", title: "Serapan Bahan Baku", color: "#025cca" },
-  { key: "peralatan", title: "Pengeluaran Peralatan (Habis Pakai)", color: "#02a05a" },
+  { key: "peralatan", title: "Pengeluaran Peralatan (Asset)", color: "#02a05a" },
   { key: "perlengkapan", title: "Pengeluaran Perlengkapan (Habis Pakai)", color: "#b58105" },
-  { key: "asetPeralatan", title: "Valuasi Aset (Statis/Lifetime)", color: "#7f167f", lifetime: true },
   { key: "promosi", title: "Serapan Budget Promosi", color: "#0f766e" },
   { key: "lainLain", title: "Biaya Overhead Operasional", color: "#d95f02", note: "Operasional" },
 ];
@@ -76,10 +75,7 @@ const PurchaseSummaryCards = ({ summary, range = {}, isLoading, isError }) => {
         >
           {CARDS.map((card) => {
             const data = summary?.[card.key];
-            const amount = card.lifetime ? data?.value : data?.total;
-            const detail = card.lifetime
-              ? `${data?.items ?? 0} barang aktif`
-              : [card.note, `${data?.notas ?? 0} nota`].filter(Boolean).join(" · ");
+            const detail = [card.note, `${data?.notas ?? 0} nota`].filter(Boolean).join(" · ");
 
             return (
               <div
@@ -90,12 +86,10 @@ const PurchaseSummaryCards = ({ summary, range = {}, isLoading, isError }) => {
                 style={{ backgroundColor: card.color }}
               >
                 <p className="text-xs font-medium leading-snug text-[#f5f5f5]">{card.title}</p>
-                {/* The period on its own line under the title; the assets are lifetime. */}
-                <p className="mt-0.5 text-[11px] leading-snug text-[#f5f5f5]/80">
-                  {card.lifetime ? "Seumur hidup" : periodLabel}
-                </p>
+                {/* The period on its own line under the title. */}
+                <p className="mt-0.5 text-[11px] leading-snug text-[#f5f5f5]/80">{periodLabel}</p>
                 <p className="mt-2 text-xl font-semibold text-[#f5f5f5]">
-                  {isLoading || !summary ? "..." : currency(amount)}
+                  {isLoading || !summary ? "..." : currency(data?.total)}
                 </p>
                 {summary && <p className="mt-1 text-[11px] text-[#f5f5f5]/80">{detail}</p>}
               </div>
