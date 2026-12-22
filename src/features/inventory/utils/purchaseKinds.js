@@ -24,7 +24,7 @@ import {
 
 // Kategori of barang "Lainnya" (pos-backend supply.repository SUPPLY_CATEGORIES).
 export const SUPPLY_CATEGORIES = ["Peralatan", "Perlengkapan", "Promosi", "Operasional"];
-// The only barang Lainnya kept as an asset (Valuasi Aset); the others (wifi,
+// The only barang Lainnya kept as an asset (Pengeluaran Peralatan (Asset)); the others (wifi,
 // promosi, ...) are spent, so they show no stok or nilai asset.
 export const ASSET_CATEGORY = "Peralatan";
 // Kategori of a line in Tambah Belanja: bahan baku, or one of the kategori
