@@ -2197,7 +2197,7 @@ describe("period filter and export", () => {
     await waitFor(() => expect(api.getSupplyPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, category: "Promosi" }));
   });
 
-  it("shows the summary cards of the period like Rekap (new), with the asset value for its whole lifetime", async () => {
+  it("shows the summary cards of the period like Rekap (new), Peralatan as an asset and no lifetime Valuasi Aset", async () => {
     // Rekap shows a period as 01/10/2026 - 31/10/2026.
     const rekapLabel = ({ from, to }) => `${from.split("-").reverse().join("/")} - ${to.split("-").reverse().join("/")}`;
     api.getShoppingSummary.mockResolvedValue({
@@ -2228,20 +2228,18 @@ describe("period filter and export", () => {
       );
       expect(group.className).not.toMatch(/min-w-full|sm:/);
     }
-    expect(card("Valuasi Aset (Statis/Lifetime)")).toHaveStyle({ backgroundColor: "#7f167f" });
     expect(within(cards).getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
       "Serapan Bahan Baku",
-      "Pengeluaran Peralatan (Habis Pakai)",
+      "Pengeluaran Peralatan (Asset)",
       "Pengeluaran Perlengkapan (Habis Pakai)",
-      "Valuasi Aset (Statis/Lifetime)",
       "Serapan Budget Promosi",
       "Biaya Overhead Operasional",
     ]);
     expect(card("Serapan Bahan Baku")).toHaveTextContent("Rp 30.227.346205 nota");
-    expect(card("Pengeluaran Peralatan (Habis Pakai)")).toHaveTextContent("Rp 41.127.038");
+    expect(lines("Pengeluaran Peralatan (Asset)")).toEqual(["Pengeluaran Peralatan (Asset)", rekapLabel(thisMonth), "Rp 41.127.038", "32 nota"]);
     expect(card("Pengeluaran Perlengkapan (Habis Pakai)")).toHaveTextContent("Rp 866.110");
-    // The asset value has no period in its title.
-    expect(lines("Valuasi Aset (Statis/Lifetime)")).toEqual(["Valuasi Aset (Statis/Lifetime)", "Seumur hidup", "Rp 41.127.038", "75 barang aktif"]);
+    // The lifetime asset value is gone, even when the API still sends it.
+    expect(within(cards).queryByText(/Valuasi Aset|Seumur hidup|barang aktif/)).not.toBeInTheDocument();
     expect(card("Serapan Budget Promosi")).toHaveTextContent("Rp 611.020");
     expect(card("Biaya Overhead Operasional")).toHaveTextContent("Rp 18.585.781Operasional · 49 nota");
 
