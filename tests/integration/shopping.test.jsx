@@ -2035,7 +2035,7 @@ describe("period filter and export", () => {
     api.getPaymentSources.mockResolvedValue({ data: { data: sources } });
   });
 
-  it("narrows the history from Hari Ini to a Custom Date picked on the calendar, but shows Peralatan for their whole lifetime", async () => {
+  it("narrows the history of every tab, Peralatan included, from Hari Ini to a Custom Date picked on the calendar", async () => {
     renderShopping();
     const select = await screen.findByLabelText("Periode");
     expect(select).toHaveValue("month");
@@ -2077,11 +2077,23 @@ describe("period filter and export", () => {
     await waitFor(() => expect(api.getPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, ...picked }));
     expect(screen.getByLabelText("Pilih rentang tanggal").value).toMatch(/10, \d{4} - .*12, \d{4}/);
 
-    // Peralatan are assets: lifetime, the period is off there.
+    // Peralatan follow the period like the other tabs.
     fireEvent.click(within(kinds()).getByRole("button", { name: "Peralatan" }));
-    await waitFor(() => expect(api.getSupplyPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, category: "Peralatan" }));
-    expect(screen.getByLabelText("Periode")).toBeDisabled();
-    expect(screen.queryByText(/Peralatan adalah aset/)).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.getSupplyPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, category: "Peralatan", ...picked })
+    );
+    expect(screen.getByLabelText("Periode")).toBeEnabled();
+    expect(screen.getByLabelText("Pilih rentang tanggal").value).toMatch(/10, \d{4} - .*12, \d{4}/);
+    expect(screen.getByRole("group", { name: "Filter periode" })).toHaveTextContent(`Custom Date (${rangeLabel(picked)})`);
+    expect(screen.queryByText(/Seumur hidup \(aset\)/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Periode"), { target: { value: "year" } });
+    await waitFor(() =>
+      expect(api.getSupplyPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, category: "Peralatan", ...periodRange("year") })
+    );
+    fireEvent.change(screen.getByLabelText("Periode"), { target: { value: "custom" } });
+    await waitFor(() =>
+      expect(api.getSupplyPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, category: "Peralatan", ...picked })
+    );
     fireEvent.click(within(kinds()).getByRole("button", { name: "Promosi" }));
     await waitFor(() =>
       expect(api.getSupplyPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, category: "Promosi", ...picked })
@@ -2143,7 +2155,7 @@ describe("period filter and export", () => {
     fireEvent.change(screen.getByLabelText("Periode"), { target: { value: "all" } });
     await waitFor(() => expect(api.getShoppingSummary).toHaveBeenLastCalledWith({}));
     expect(lines("Serapan Bahan Baku").slice(0, 2)).toEqual(["Serapan Bahan Baku", "Semua Tanggal"]);
-    // The Peralatan tab lists for a lifetime, the cards keep the selected period.
+    // On the Peralatan tab the cards keep the selected period too.
     fireEvent.change(screen.getByLabelText("Periode"), { target: { value: "year" } });
     await waitFor(() => expect(api.getShoppingSummary).toHaveBeenLastCalledWith(periodRange("year")));
     fireEvent.click(within(kinds()).getByRole("button", { name: "Peralatan" }));

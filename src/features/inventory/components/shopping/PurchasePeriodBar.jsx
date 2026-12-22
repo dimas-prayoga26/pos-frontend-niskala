@@ -9,9 +9,8 @@ const exportClass =
 // Area Filter Global of the Belanja page: the period (Hari Ini, Minggu Ini,
 // Bulan Ini, Tahun Ini, Semua Waktu, Custom Date) of the history and its TOTAL
 // PENGELUARAN, and the Excel / PDF export of what is shown. Custom Date uses
-// the same calendar picker as the orders. Peralatan are assets, so their tab
-// is lifetime: the period is off there, with no range text.
-const PurchasePeriodBar = ({ period, onPeriodChange, customRange, onCustomRangeChange, rangeText, isLifetime, onExport, isExporting }) => (
+// the same calendar picker as the orders. It applies to every tab.
+const PurchasePeriodBar = ({ period, onPeriodChange, customRange, onCustomRangeChange, rangeText, onExport, isExporting }) => (
   <div
     role="group"
     aria-label="Filter periode"
@@ -24,7 +23,6 @@ const PurchasePeriodBar = ({ period, onPeriodChange, customRange, onCustomRangeC
       <select
         id="belanja-period"
         value={period}
-        disabled={isLifetime}
         onChange={(event) => onPeriodChange(event.target.value)}
         className={fieldClass}
       >
@@ -34,7 +32,7 @@ const PurchasePeriodBar = ({ period, onPeriodChange, customRange, onCustomRangeC
           </option>
         ))}
       </select>
-      {period === "custom" && !isLifetime && (
+      {period === "custom" && (
         <OrderDateRangeFilter
           label=""
           inputId="belanja-date-range"
@@ -42,7 +40,7 @@ const PurchasePeriodBar = ({ period, onPeriodChange, customRange, onCustomRangeC
           onChange={({ startDate, endDate }) => onCustomRangeChange({ from: startDate, to: endDate })}
         />
       )}
-      {!isLifetime && <span className="text-xs text-[#ababab]">{rangeText}</span>}
+      <span className="text-xs text-[#ababab]">{rangeText}</span>
     </div>
     <div className="flex gap-2">
       <button type="button" onClick={() => onExport("excel")} disabled={isExporting} className={exportClass}>
