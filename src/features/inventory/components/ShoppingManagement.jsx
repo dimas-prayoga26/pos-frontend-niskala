@@ -46,8 +46,8 @@ const toggleClass = (active) =>
 // delete one); a Per Item row, or the Riwayat of a line, opens the barang
 // detail: stok, COGS, riwayat and log, with the same actions. The Aksi column
 // changes (tanggal, toko, sumber, catatan) or deletes a whole nota. A period filter (default
-// Bulan Ini) narrows the history and its TOTAL PENGELUARAN, except Peralatan
-// (assets, lifetime), and exports it to Excel or PDF. Summary cards show the
+// Bulan Ini) narrows the history of every tab and its TOTAL PENGELUARAN, and
+// exports it to Excel or PDF. Summary cards show the
 // spending of the period per kind and the lifetime value of the assets. Admins
 // only (the menu is hidden from kasir). See SHOPPING.md in pos-backend.
 // restockItems ({ stockItemId, unit }) open Tambah Belanja at once with
@@ -74,16 +74,13 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
   const [period, setPeriod] = useState(DEFAULT_PERIOD);
   const [customRange, setCustomRange] = useState({ from: "", to: "" });
   const [isExporting, setIsExporting] = useState(false);
-  // Peralatan are assets: their tab always shows the whole lifetime.
-  const isLifetime = historyTab.kindKey === "supply" && historyTab.category === "Peralatan";
-  const selectedRange = periodRange(period, customRange);
-  const selectedPeriodText = `${PERIOD_OPTIONS.find((option) => option.key === period)?.label}${
-    period === "all" ? "" : ` (${rangeLabel(selectedRange)})`
+  // Every tab, Peralatan included, lists the nota of the selected period.
+  const range = periodRange(period, customRange);
+  const periodText = `${PERIOD_OPTIONS.find((option) => option.key === period)?.label}${
+    period === "all" ? "" : ` (${rangeLabel(range)})`
   }`;
-  const range = isLifetime ? {} : selectedRange;
-  const periodText = isLifetime ? "Seumur hidup (aset)" : selectedPeriodText;
-  // The summary cards follow the selected period on every tab.
-  const summaryParams = rangeParams(selectedRange);
+  // The summary cards follow the same period.
+  const summaryParams = rangeParams(range);
   const summary = useQuery({
     queryKey: ["purchase-summary", summaryParams.from || "", summaryParams.to || ""],
     queryFn: () => getShoppingSummary(summaryParams),
@@ -309,14 +306,13 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
         customRange={customRange}
         onCustomRangeChange={changeCustomRange}
         rangeText={periodText}
-        isLifetime={isLifetime}
         onExport={exportRekap}
         isExporting={isExporting}
       />
 
       <PurchaseSummaryCards
         summary={summary.data?.data?.data}
-        range={selectedRange}
+        range={range}
         isLoading={summary.isPending}
         isError={summary.isError}
       />
