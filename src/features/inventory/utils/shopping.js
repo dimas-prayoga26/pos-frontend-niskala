@@ -216,6 +216,10 @@ const notaChanges = (before, after) =>
 
 export const getLogDetail = (log) => {
   if (log.newData?.nota) return notaChanges(log.oldData?.nota || {}, log.newData.nota);
+  // Ubah Nota gave the barang another kategori; its qty and harga stayed.
+  if (log.action === "edit" && log.oldData?.category !== log.newData?.category) {
+    return `Kategori ${log.oldData?.category || "-"} -> ${log.newData?.category || "-"}`;
+  }
   return log.action === "create"
     ? `${quantityDisplay(log.newData?.quantity, log.newData?.unit)} ditambahkan, harga ${currency(log.newData?.unitPrice)}`
     : log.action === "delete"

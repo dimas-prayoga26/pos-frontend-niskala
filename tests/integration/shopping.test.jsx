@@ -1614,6 +1614,25 @@ describe("belanja lainnya in the same form", () => {
     expect(document.querySelector("tfoot")).toHaveTextContent("TOTAL PENGELUARAN1 struk");
     expect(spanOf(document.querySelector("tfoot tr"))).toBe(7);
 
+    // Ubah moves its barang lainnya to another kategori; bahan baku keep theirs.
+    api.updatePostedNota.mockResolvedValue({ data: { success: true } });
+    fireEvent.click(within(struk).getByRole("button", { name: "Ubah nota #24 & #25" }));
+    const editForm = screen.getByRole("dialog", { name: "Ubah Nota #24 & #25" });
+    expect(within(within(editForm).getByRole("group", { name: "Kategori" })).getAllByRole("listitem").map((line) => line.firstChild.textContent)).toEqual(["Gas LPG", "Gula"]);
+    expect(within(editForm).getByText("Gula").parentElement).toHaveTextContent("GulaBahan Baku");
+    expect(within(editForm).queryByLabelText("Kategori Gula")).not.toBeInTheDocument();
+    const gasCategory = within(editForm).getByLabelText("Kategori Gas LPG");
+    expect(gasCategory).toHaveValue("Perlengkapan");
+    expect(Array.from(gasCategory.options, (option) => option.value)).toEqual(["Peralatan", "Perlengkapan", "Promosi", "Operasional"]);
+    expect(within(editForm).getByRole("button", { name: "Simpan" })).toBeDisabled();
+    fireEvent.change(gasCategory, { target: { value: "Operasional" } });
+    expect(within(editForm).getByText("Barang yang sama di nota lain ikut berubah.")).toBeInTheDocument();
+    fireEvent.click(within(editForm).getByRole("button", { name: "Simpan" }));
+    await waitFor(() =>
+      expect(api.updatePostedNota.mock.calls[0][0]).toEqual({ kind: "raw", id: 24, categories: [{ id: 91, category: "Operasional" }] })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
     // On Semua, Hapus takes the whole struk: both its nota.
     api.deletePostedNota.mockResolvedValue({ data: { success: true } });
     fireEvent.click(within(struk).getByRole("button", { name: "Hapus nota #24 & #25" }));
@@ -1629,6 +1648,52 @@ describe("belanja lainnya in the same form", () => {
     expect(dialog).toHaveTextContent("Nota #25");
     expect(dialog).toHaveTextContent("Gas LPG");
     expect(dialog).not.toHaveTextContent("Gula");
+  });
+
+  it("Ubah in a kategori's own tab offers each barang once, and sends only the kategori that changed", async () => {
+    api.updatePostedNota.mockResolvedValue({ data: { success: true } });
+    // Pisau is on two lines, and its kategori is the barang's own; Spanduk is a
+    // line kept as a record, without a barang.
+    api.getSupplyPurchaseNotas.mockResolvedValue({
+      data: { data: { notas: [postedNota(31, {
+        kind: "supply",
+        supplierName: "Toko Campur",
+        items: [
+          { id: 81, supplyItemId: null, itemName: "Spanduk", category: "Promosi", quantity: 1, unit: "pcs", unitPrice: 50000, total: 50000 },
+          { id: 82, supplyItemId: 42, itemName: "Pisau", category: "Peralatan", quantity: 2, unit: "pcs", unitPrice: 15000, total: 30000 },
+          { id: 83, supplyItemId: 42, itemName: "Pisau", category: "Peralatan", quantity: 1, unit: "pcs", unitPrice: 14000, total: 14000 },
+        ],
+      })], total: 1, page: 1 } },
+    });
+    renderBoth();
+    fireEvent.click(within(screen.getByRole("group", { name: "Riwayat jenis belanja" })).getByRole("button", { name: "Promosi" }));
+    const nota = await screen.findByRole("rowgroup", { name: "Nota #31 Toko Campur" });
+    fireEvent.click(within(nota).getByRole("button", { name: "Ubah nota #31" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Ubah Nota #31" });
+    expect(within(dialog).getAllByLabelText(/^Kategori /).map((select) => [select.getAttribute("aria-label"), select.value])).toEqual([
+      ["Kategori Spanduk", "Promosi"],
+      ["Kategori Pisau", "Peralatan"],
+    ]);
+    expect(dialog).not.toHaveTextContent("Bahan Baku");
+    const choose = (name, value) => fireEvent.change(within(dialog).getByLabelText(`Kategori ${name}`), { target: { value } });
+    choose("Spanduk", "Operasional");
+    expect(dialog).not.toHaveTextContent("Barang yang sama di nota lain ikut berubah.");
+    // Back to what it was is no change.
+    choose("Spanduk", "Promosi");
+    expect(within(dialog).getByRole("button", { name: "Simpan" })).toBeDisabled();
+    choose("Spanduk", "Operasional");
+    choose("Pisau", "Perlengkapan");
+    expect(dialog).toHaveTextContent("Barang yang sama di nota lain ikut berubah.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan" }));
+    await waitFor(() =>
+      expect(api.updatePostedNota.mock.calls[0][0]).toEqual({
+        kind: "supply",
+        id: 31,
+        categories: [{ id: 81, category: "Operasional" }, { id: 82, category: "Perlengkapan" }],
+      })
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("shows a nota of barang lainnya under each kategori it holds, without units", async () => {

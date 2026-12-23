@@ -155,7 +155,8 @@ export const getPurchaseNotas = (params) => axiosWrapper.get("/api/shopping/purc
 // Semua: posted nota of both kinds, one struk per belanja ({ struks, total, totalSpending }).
 export const getBelanjaNotas = (params) => axiosWrapper.get("/api/shopping/belanja-notas", { params });
 // Aksi of a posted nota (admins). kind: raw or supply; the data only what
-// changed (date, suplierId or suplierName, paymentSourceId, note).
+// changed (date, suplierId or suplierName, paymentSourceId, note, and
+// categories: [{ id: a line of barang Lainnya, category }]).
 export const updatePostedNota = ({ kind, id, ...data }) =>
   axiosWrapper.patch(`/api/shopping/belanja-notas/${kind}/${id}`, data);
 // wholeStruk: the other nota of its struk goes too.
