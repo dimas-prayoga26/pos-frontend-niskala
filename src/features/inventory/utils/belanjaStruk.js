@@ -1,9 +1,11 @@
+import { RAW_CATEGORY } from "./purchaseKinds";
+
 const round2 = (value) => Math.round(value * 100) / 100;
 
 // One struk of the Semua history laid out as one nota of PurchaseNotaTable:
-// the lines of its nota (bahan baku first), each with its own units and the
-// nota it opens, barang Lainnya with their kategori (bahan baku need none); their ongkir, diskon and PPN added up, under
-// the toko, tanggal and pembuat of its first nota. A belanja saved as two nota
+// the lines of its nota (bahan baku first), each with its kategori, its own
+// units and the nota it opens; their ongkir, diskon and PPN added up, under the
+// toko, tanggal and pembuat of its first nota. A belanja saved as two nota
 // shares the bukti (each nota got the same photos): the one with the most
 // opens from the struk.
 export const strukAsNota = (struk) => {
@@ -12,7 +14,7 @@ export const strukAsNota = (struk) => {
   const linesOf = (part, lines = []) =>
     lines.map((line) => ({
       ...line,
-      category: part.kind === "raw" ? undefined : line.category,
+      category: part.kind === "raw" ? RAW_CATEGORY : line.category,
       showUnits: part.kind === "raw",
       part,
     }));
