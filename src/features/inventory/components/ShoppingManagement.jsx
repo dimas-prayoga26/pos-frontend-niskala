@@ -305,7 +305,7 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
         onPeriodChange={changePeriod}
         customRange={customRange}
         onCustomRangeChange={changeCustomRange}
-        rangeText={periodText}
+        rangeText={period === "all" || period === "custom" ? "" : rangeLabel(range)}
         onExport={exportRekap}
         isExporting={isExporting}
       />

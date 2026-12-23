@@ -2141,14 +2141,17 @@ describe("period filter and export", () => {
       "Custom Date",
     ]);
     await waitFor(() => expect(api.getPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, ...thisMonth }));
-    expect(screen.getByRole("group", { name: "Filter periode" })).toHaveTextContent(`Bulan Ini (${rangeLabel(thisMonth)})`);
+    // Its days are under the select, without the name of the period again.
+    expect(select).toHaveAccessibleDescription(rangeLabel(thisMonth));
 
     fireEvent.change(select, { target: { value: "today" } });
     await waitFor(() => expect(api.getPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, ...periodRange("today") }));
     fireEvent.change(select, { target: { value: "year" } });
     await waitFor(() => expect(api.getPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1, ...periodRange("year") }));
+    expect(select).toHaveAccessibleDescription(rangeLabel(periodRange("year")));
     fireEvent.change(select, { target: { value: "all" } });
     await waitFor(() => expect(api.getPurchaseNotas).toHaveBeenLastCalledWith({ search: "", page: 1 }));
+    expect(select).not.toHaveAccessibleDescription();
     // Custom Date: the same calendar picker as the orders.
     fireEvent.change(select, { target: { value: "custom" } });
     fireEvent.click(screen.getByLabelText("Pilih rentang tanggal"));
@@ -2177,7 +2180,8 @@ describe("period filter and export", () => {
     );
     expect(screen.getByLabelText("Periode")).toBeEnabled();
     expect(screen.getByLabelText("Pilih rentang tanggal").value).toMatch(/10, \d{4} - .*12, \d{4}/);
-    expect(screen.getByRole("group", { name: "Filter periode" })).toHaveTextContent(`Custom Date (${rangeLabel(picked)})`);
+    // The picker shows the days, so there is no second text of them.
+    expect(screen.getByLabelText("Periode")).not.toHaveAccessibleDescription();
     expect(screen.queryByText(/Seumur hidup \(aset\)/)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Periode"), { target: { value: "year" } });
     await waitFor(() =>
