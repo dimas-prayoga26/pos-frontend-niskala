@@ -7,14 +7,19 @@ import { currency } from "../../utils/format";
 // went out in the period per kind of belanja. Laid out like the summary cards
 // of Rekap (new): coloured cards in a row that slides, the period on a line
 // under each title. Peralatan is bought as an asset; the lifetime Valuasi Aset
-// card was removed (2026-12-22).
-const CARDS = [
+// card was removed (2026-12-22). In the user's order (2026-12-23), Total first.
+const KIND_CARDS = [
   { key: "bahanBaku", title: "Serapan Bahan Baku", color: "#025cca" },
-  { key: "peralatan", title: "Pengeluaran Peralatan (Asset)", color: "#02a05a" },
-  { key: "perlengkapan", title: "Pengeluaran Perlengkapan (Habis Pakai)", color: "#b58105" },
-  { key: "promosi", title: "Serapan Budget Promosi", color: "#0f766e" },
   { key: "lainLain", title: "Biaya Overhead Operasional", color: "#d95f02", note: "Operasional" },
+  { key: "perlengkapan", title: "Pengeluaran Perlengkapan (Habis Pakai)", color: "#b58105" },
+  { key: "peralatan", title: "Pengeluaran Peralatan (Asset)", color: "#02a05a" },
+  { key: "promosi", title: "Serapan Budget Promosi", color: "#0f766e" },
 ];
+const CARDS = [{ key: "total", title: "Total Pengeluaran", color: "#be3e3f" }, ...KIND_CARDS];
+
+// The Total card adds the kinds up. It has no number of nota: one nota can hold
+// barang of several kinds, so adding theirs would count it twice.
+const totalOf = (summary) => KIND_CARDS.reduce((sum, card) => sum + Number(summary?.[card.key]?.total || 0), 0);
 const CARD_GAP = 16;
 // Exactly 1 card in view on phones, 2 on tablets (md, 768px) and 4 on
 // desktops (lg, 1024px); the rest slide. A fixed basis (not a min width) keeps
@@ -74,8 +79,11 @@ const PurchaseSummaryCards = ({ summary, range = {}, isLoading, isError }) => {
           className="flex min-w-0 flex-1 snap-x snap-mandatory gap-4 overflow-x-auto pb-2 scrollbar-hide"
         >
           {CARDS.map((card) => {
+            const isTotal = card.key === "total";
             const data = summary?.[card.key];
-            const detail = [card.note, `${data?.notas ?? 0} nota`].filter(Boolean).join(" · ");
+            const detail = isTotal
+              ? "Semua kategori"
+              : [card.note, `${data?.notas ?? 0} nota`].filter(Boolean).join(" · ");
 
             return (
               <div
@@ -89,7 +97,7 @@ const PurchaseSummaryCards = ({ summary, range = {}, isLoading, isError }) => {
                 {/* The period on its own line under the title. */}
                 <p className="mt-0.5 text-[11px] leading-snug text-[#f5f5f5]/80">{periodLabel}</p>
                 <p className="mt-2 text-xl font-semibold text-[#f5f5f5]">
-                  {isLoading || !summary ? "..." : currency(data?.total)}
+                  {isLoading || !summary ? "..." : currency(isTotal ? totalOf(summary) : data?.total)}
                 </p>
                 {summary && <p className="mt-1 text-[11px] text-[#f5f5f5]/80">{detail}</p>}
               </div>
