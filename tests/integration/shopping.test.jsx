@@ -2233,12 +2233,15 @@ describe("period filter and export", () => {
       expect(group.className).not.toMatch(/min-w-full|sm:/);
     }
     expect(within(cards).getAllByRole("group").map((group) => group.getAttribute("aria-label"))).toEqual([
+      "Total Pengeluaran",
       "Serapan Bahan Baku",
-      "Pengeluaran Peralatan (Asset)",
-      "Pengeluaran Perlengkapan (Habis Pakai)",
-      "Serapan Budget Promosi",
       "Biaya Overhead Operasional",
+      "Pengeluaran Perlengkapan (Habis Pakai)",
+      "Pengeluaran Peralatan (Asset)",
+      "Serapan Budget Promosi",
     ]);
+    // Every kind added up; the lifetime asset value is not part of it.
+    expect(lines("Total Pengeluaran")).toEqual(["Total Pengeluaran", rekapLabel(thisMonth), "Rp 91.417.295", "Semua kategori"]);
     expect(card("Serapan Bahan Baku")).toHaveTextContent("Rp 30.227.346205 nota");
     expect(lines("Pengeluaran Peralatan (Asset)")).toEqual(["Pengeluaran Peralatan (Asset)", rekapLabel(thisMonth), "Rp 41.127.038", "32 nota"]);
     expect(card("Pengeluaran Perlengkapan (Habis Pakai)")).toHaveTextContent("Rp 866.110");
