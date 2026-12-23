@@ -19,7 +19,7 @@ const CHANGED_KEYS = [
 ];
 
 // The Aksi of a posted nota (admins): Ubah (tanggal, toko, sumber pembayaran,
-// catatan) and Hapus, which takes its stock and saldo back. editing / deleting
+// catatan, kategori of barang Lainnya) and Hapus, which takes its stock and saldo back. editing / deleting
 // hold the nota whose dialog is open.
 const usePurchaseNotaActions = () => {
   const queryClient = useQueryClient();
