@@ -67,6 +67,13 @@ describe("shopping utils", () => {
 
   it("describes activity log entries", () => {
     expect(getLogDetail({ action: "delete", oldData: { quantity: 2, unit: "gr" } })).toBe("2 gr dihapus");
+    const line = { quantity: 4, unit: "pcs", unitPrice: 16684 };
+    expect(
+      getLogDetail({ action: "edit", oldData: { ...line, category: "Perlengkapan" }, newData: { ...line, category: "Operasional" } })
+    ).toBe("Kategori Perlengkapan -> Operasional");
+    expect(
+      getLogDetail({ action: "edit", oldData: { ...line, category: "Promosi" }, newData: { ...line, quantity: 5, category: "Promosi" } })
+    ).toBe("4 pcs -> 5 pcs, Rp 16.684 -> Rp 16.684");
   });
 
   it("names who deleted a nota line and when", () => {
