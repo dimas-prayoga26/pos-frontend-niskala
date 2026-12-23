@@ -1552,7 +1552,7 @@ describe("belanja lainnya in the same form", () => {
     expect(within(dialog).queryByRole("columnheader", { name: "Masuk Stok" })).not.toBeInTheDocument();
   });
 
-  it("shows on Semua a belanja of bahan baku and barang lainnya as one struk, barang lainnya with their kategori", async () => {
+  it("shows on Semua a belanja of bahan baku and barang lainnya as one struk, each barang with its kategori in its own column", async () => {
     const rawPart = postedNota(24, {
       belanjaKey: "k".repeat(32),
       supplierName: "Toko Campur",
@@ -1597,13 +1597,22 @@ describe("belanja lainnya in the same form", () => {
     expect(api.getBelanjaNotas).toHaveBeenLastCalledWith({ search: "", page: 1, ...thisMonth });
     expect(api.getPurchaseNotas).not.toHaveBeenCalled();
     const lines = within(struk).getAllByRole("row").map((row) => Array.from(row.cells, (cell) => cell.textContent));
-    expect(lines[1]).toEqual(["Gula", "Kasir (Tunai)", "2.000 gr", "Rp 38", "Rp 76.000", "UbahHapus"]);
-    expect(lines[2]).toEqual(["Gas LPGPerlengkapan", "2", "Rp 5.000", "Rp 10.000"]);
+    expect(within(screen.getByRole("table")).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Barang", "Kategori", "Sumber Pembayaran", "Gramasi", "Harga Satuan", "Jumlah", "Aksi",
+    ]);
+    expect(lines[1]).toEqual(["Gula", "Bahan Baku", "Kasir (Tunai)", "2.000 gr", "Rp 38", "Rp 76.000", "UbahHapus"]);
+    expect(lines[2]).toEqual(["Gas LPG", "Perlengkapan", "2", "Rp 5.000", "Rp 10.000"]);
+    // Every row fills the 7 columns: the merged cells beside a row (sumber
+    // pembayaran, Aksi) count too.
+    const [head, gula, gas, ongkir, total] = within(struk).getAllByRole("row");
+    const spanOf = (row) => Array.from(row.cells).reduce((sum, cell) => sum + cell.colSpan, 0);
+    expect([head, gula, gas, ongkir, total].map(spanOf)).toEqual([7, 7, 5, 5, 6]);
     // One ongkir and one total for the whole belanja.
     expect(lines[3]).toEqual(["Ongkir", "1", "Rp 3.000", "Rp 3.000"]);
     expect(lines[4]).toEqual(["Total", "Rp 89.000"]);
     expect(within(struk).getByRole("button", { name: "Bukti (1)" })).toBeInTheDocument();
     expect(document.querySelector("tfoot")).toHaveTextContent("TOTAL PENGELUARAN1 struk");
+    expect(spanOf(document.querySelector("tfoot tr"))).toBe(7);
 
     // On Semua, Hapus takes the whole struk: both its nota.
     api.deletePostedNota.mockResolvedValue({ data: { success: true } });
@@ -1651,6 +1660,8 @@ describe("belanja lainnya in the same form", () => {
     expect(within(row).getByText("Pisau").closest("tr")).toHaveTextContent("Pisau2Rp 15.000Rp 30.000");
     expect(row).not.toHaveTextContent("pcs");
     expect(within(screen.getByRole("table")).getByRole("columnheader", { name: "Qty" })).toBeInTheDocument();
+    // The tab names the kategori: only Semua has the column.
+    expect(within(screen.getByRole("table")).queryByRole("columnheader", { name: "Kategori" })).not.toBeInTheDocument();
 
     // A line opens that barang's detail with its Harga Rata-rata, without units.
     const pisauGroup = {

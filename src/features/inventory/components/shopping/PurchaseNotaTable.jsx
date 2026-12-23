@@ -9,9 +9,9 @@ const actionClass = "block w-full rounded-md border px-3 py-1.5 text-xs font-sem
 // (sumber pembayaran, qty, harga, jumlah), then ongkir, diskon and PPN, and the
 // Grand Total under Jumlah. TOTAL PENGELUARAN closes the table: the Grand
 // Total of every nota of the tab, period (periodText) and search, on all pages
-// (notaCount of them). The tab names the kategori, so lines carry no badge,
-// except on Semua (showCategory), where a struk (belanjaStruk) may hold the
-// nota of both kinds: each line then has its kategori, its own units
+// (notaCount of them). The tab names the kategori, so there is no Kategori
+// column, except on Semua (showCategory), where a struk (belanjaStruk) may hold
+// the nota of both kinds: each line then has its kategori, its own units
 // (item.showUnits) and opens its own nota (item.part).
 // Clicking a nota opens its Detail Struk (what was bought on it, line by line).
 // onOpenReceipts(purchaseId, kindKey) opens the bukti. Admins have an Aksi
@@ -43,12 +43,17 @@ const PurchaseNotaTable = ({
     onOpenNota(item.part);
   };
 
+  // Barang, and Kategori beside it: rows without a kategori (ongkir, diskon,
+  // PPN) span both.
+  const nameSpan = showCategory ? 2 : 1;
+
   return (
     <div className="overflow-x-auto rounded-lg border border-[#444]">
       <table className="w-full text-left text-sm">
         <thead className="bg-[#202020] text-[#ababab]">
           <tr>
             <th className="p-3">Barang</th>
+            {showCategory && <th className="p-3">Kategori</th>}
             <th className="p-3 text-center">Sumber Pembayaran</th>
             <th className="p-3 text-right">{showUnits ? "Gramasi" : "Qty"}</th>
             <th className="p-3 text-right">{showUnits ? "Harga Satuan" : "Harga"}</th>
@@ -115,7 +120,7 @@ const PurchaseNotaTable = ({
               onClick={() => onOpenNota(nota)}
             >
               <tr className="bg-[#1b1b1b]">
-                <td colSpan={isAdmin ? 6 : 5} className="p-3">
+                <td colSpan={nameSpan + (isAdmin ? 5 : 4)} className="p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <button type="button" className="text-left text-base font-bold hover:underline">
@@ -154,11 +159,9 @@ const PurchaseNotaTable = ({
                       {item.itemName}
                     </button>
                     {item.merkName && <span className="ml-2 text-xs text-[#ababab]">{item.merkName}</span>}
-                    {showCategory && item.category && (
-                      <span className="ml-2 rounded bg-[#2a2a2a] px-1.5 py-0.5 text-[11px] text-[#ababab]">{item.category}</span>
-                    )}
                     {item.note && <p className="mt-0.5 text-xs italic text-[#ababab]">{item.note}</p>}
                   </td>
+                  {showCategory && <td className="whitespace-nowrap p-3 text-[#ababab]">{item.category || "-"}</td>}
                   {index === 0 && sourceCell}
                   <td className="whitespace-nowrap p-3 text-right">{quantityOf(item)}</td>
                   <td className="whitespace-nowrap p-3 text-right">{unitPriceLabel(item)}</td>
@@ -176,6 +179,7 @@ const PurchaseNotaTable = ({
                     <span className="line-through">{item.itemName}</span>
                     <span className="ml-2 text-xs text-red-300">{deletedLineLabel(item)}</span>
                   </td>
+                  {showCategory && <td className="whitespace-nowrap p-3 line-through">{item.category || "-"}</td>}
                   {!nota.items.length && index === 0 && sourceCell}
                   <td className="whitespace-nowrap p-3 text-right line-through">{quantityOf(item)}</td>
                   <td className="whitespace-nowrap p-3 text-right line-through">{unitPriceLabel(item)}</td>
@@ -185,7 +189,7 @@ const PurchaseNotaTable = ({
               ))}
               {!nota.items.length && !deletedItems.length && (
                 <tr className="border-t border-[#333] transition-colors group-hover:bg-[#262626]">
-                  <td className="p-3 pl-6 text-[#ababab]">Semua barang nota ini sudah dihapus.</td>
+                  <td colSpan={nameSpan} className="p-3 pl-6 text-[#ababab]">Semua barang nota ini sudah dihapus.</td>
                   {sourceCell}
                   <td colSpan={3} />
                   {actionCell}
@@ -193,7 +197,7 @@ const PurchaseNotaTable = ({
               )}
               {extras.map((line) => (
                 <tr key={line.key} className="border-t border-[#333] text-[#ababab] transition-colors group-hover:bg-[#262626]">
-                  <td className="p-3 pl-6">{line.label}</td>
+                  <td colSpan={nameSpan} className="p-3 pl-6">{line.label}</td>
                   <td className="whitespace-nowrap p-3 text-right">{line.quantity ?? ""}</td>
                   <td className="whitespace-nowrap p-3 text-right">{line.price == null ? "" : currency(line.price)}</td>
                   <td className={`whitespace-nowrap p-3 text-right ${line.amount < 0 ? "text-green-400" : ""}`.trim()}>
@@ -202,7 +206,7 @@ const PurchaseNotaTable = ({
                 </tr>
               ))}
               <tr className="border-t border-[#444] transition-colors group-hover:bg-[#262626]">
-                <td colSpan={4} className="p-3 text-right text-[#ababab]">
+                <td colSpan={nameSpan + 3} className="p-3 text-right text-[#ababab]">
                   Total
                 </td>
                 <td className="whitespace-nowrap p-3 text-right text-base font-bold">{currency(nota.total)}</td>
@@ -213,7 +217,7 @@ const PurchaseNotaTable = ({
         {totalSpending != null && (
           <tfoot className="border-t-2 border-[#a79981]/60 bg-[#202020]">
             <tr>
-              <td colSpan={4} className="p-3">
+              <td colSpan={nameSpan + 3} className="p-3">
                 <strong className="text-base tracking-wide">TOTAL PENGELUARAN</strong>
                 <span className="ml-2 text-xs text-[#ababab]">
                   {notaCount} {countLabel}{periodText && ` · ${periodText}`}
