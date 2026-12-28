@@ -75,6 +75,18 @@ export const monthSummary = (data, month) => {
   };
 };
 
+// What came in through QRIS and the kasir (Tunai) in a year, and both together:
+// each { sheet, pos }, sheet null when it has nothing for one of the months.
+export const salesTotals = (sources, year) => {
+  const totalOf = (role, key) => {
+    const { rows } = yearView(sources.find((source) => source.role === role), year);
+    return withTotal(rows.flatMap(incomeLines).filter((line) => line.key === key)).total;
+  };
+  const qris = totalOf("sales", "qris");
+  const cash = totalOf("cash", "tunai");
+  return { qris, cash, both: withTotal([qris, cash]).total };
+};
+
 const pair = (rows, field) => ({
   sheet: rows.some((row) => row.sheet) ? rows.reduce((total, row) => total + (row.sheet?.[field] || 0), 0) : null,
   pos: rows.reduce((total, row) => total + row[field], 0),
