@@ -103,13 +103,14 @@ const buildHandlers = (queryClient) => {
 
   return {
     // stock-usage-*: Terakhir Dipakai and Riwayat Pakai in Stok; payment-source*:
-    // a sale's saldo masuk (Uang Tunai / Rek. Penjualan).
+    // a sale's saldo masuk (Uang Tunai / Rek. Penjualan); payment-gap: Gap Rekening.
     "orders:changed": invalidate(
       "orders",
       "stock-usage-last",
       "stock-usage-history",
       "payment-sources",
-      "payment-source-mutations"
+      "payment-source-mutations",
+      "payment-gap"
     ),
     // stock-item-usage, semi-item-usage: the menus each bahan baku and bahan
     // olahan is in (its ⓘ in Stok).
@@ -137,7 +138,8 @@ const buildHandlers = (queryClient) => {
       "shopping-merks",
       "payment-sources",
       "payment-source-mutations",
-      "payment-source-spending"
+      "payment-source-spending",
+      "payment-gap"
     ),
     "platforms:changed": invalidate("order-platforms"),
     "recaps:changed": invalidate("recaps", "recap-meta"),
