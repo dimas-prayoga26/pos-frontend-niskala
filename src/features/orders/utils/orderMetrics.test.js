@@ -71,13 +71,13 @@ describe("revenue breakdown", () => {
     expect(getOrderGrossRevenue(onlineQrisOrder)).toBe(100000);
     expect(getOrderIncomeDeduction(onlineQrisOrder)).toBe(10000);
     expect(getOrderNetRevenue(onlineQrisOrder)).toBe(90000);
-    expect(getOrderIncomeDeduction(offlineQrisOrder)).toBe(700);
-    expect(getOrderNetRevenue(offlineQrisOrder)).toBe(99300);
+    expect(getOrderIncomeDeduction(offlineQrisOrder)).toBe(0);
+    expect(getOrderNetRevenue(offlineQrisOrder)).toBe(100000);
     expect(getOrdersGrossRevenueTotal([onlineQrisOrder, cashOrder])).toBe(150000);
-    expect(getOrdersNetRevenueTotal([onlineQrisOrder, offlineQrisOrder, cashOrder])).toBe(239300);
+    expect(getOrdersNetRevenueTotal([onlineQrisOrder, offlineQrisOrder, cashOrder])).toBe(240000);
   });
 
-  it("charges QRIS 0.7% from October 2026 only above Rp100.000", () => {
+  it("charges QRIS 0.7% only above Rp100.000", () => {
     const qris = (totalWithTax, orderDate) => ({
       orderType: "Offline",
       paymentMethod: "QRIS",
@@ -89,8 +89,9 @@ describe("revenue breakdown", () => {
     expect(getOrderIncomeDeduction(qris(45000, "2026-10-01 00:05:00"))).toBe(0);
     expect(getOrderIncomeDeduction(qris(150000, "2026-10-05 09:00:00"))).toBe(1050);
     expect(getOrderNetRevenue(qris(150000, "2026-10-05 09:00:00"))).toBe(148950);
-    // September keeps the flat fee, even for small payments.
-    expect(getOrderIncomeDeduction(qris(50000, "2026-09-30 23:30:00"))).toBe(350);
+    // Of any day.
+    expect(getOrderIncomeDeduction(qris(50000, "2026-09-30 23:30:00"))).toBe(0);
+    expect(getOrderIncomeDeduction(qris(150000, "2026-09-30 23:30:00"))).toBe(1050);
   });
 
   it("uses the QRIS fee saved with the nota, the rule only for a DP not yet paid in full", () => {

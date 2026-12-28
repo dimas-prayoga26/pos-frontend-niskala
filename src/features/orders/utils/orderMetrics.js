@@ -1,6 +1,6 @@
 // Order figures used by home, orders, dashboard and recaps: display code,
 // money actually received, and HPP (cost of goods) per item/order.
-import { APP_TIME_ZONE, getJakartaDateKey, getJakartaParts } from "../../../shared/lib/dates";
+import { APP_TIME_ZONE, getJakartaParts } from "../../../shared/lib/dates";
 
 // Konsumsi Crew: a crew member's free meal on break (order type "Crew"),
 // from 12:00 Jakarta time. Its HPP is a crew cost, apart from the sales'.
@@ -17,10 +17,8 @@ export const isCrewMealTime = (now = new Date()) =>
   ) >= CREW_MEAL_START_HOUR;
 
 export const QRIS_FEE_RATE = 0.007;
-// From October 2026 QRIS payments up to Rp100.000 carry no fee (MDR 0%) and
-// only larger ones pay 0.7%; orders before that keep the flat 0.7%.
+// QRIS payments up to Rp100.000 carry no fee (MDR 0%); larger ones pay 0.7%.
 export const QRIS_FREE_LIMIT = 100000;
-export const QRIS_FREE_LIMIT_SINCE = "2026-10-01";
 
 const toPositiveNumber = (value) => Math.max(Number(value) || 0, 0);
 
@@ -87,10 +85,6 @@ export const getOrderPlatformDeduction = (order) =>
 export const getOrderGrossRevenue = (order) =>
   getOrderReceivedAmount(order) + getOrderPlatformDeduction(order);
 
-const isQrisFeeFree = (order, amount) =>
-  amount <= QRIS_FREE_LIMIT &&
-  getJakartaDateKey(order?.orderDate || new Date()) >= QRIS_FREE_LIMIT_SINCE;
-
 // Online orders are settled by the platform, so only in-store QR payments pay
 // the QRIS fee, and not when the payment is within the fee-free limit. A
 // saved nota carries its fee (bills.qrisFee, orders.qris_fee) for its whole
@@ -107,7 +101,7 @@ export const getOrderQrisDeduction = (
     return toPositiveNumber(savedFee);
   }
 
-  return isQrisFeeFree(order, grossRevenue) ? 0 : Math.max(grossRevenue * QRIS_FEE_RATE, 0);
+  return grossRevenue <= QRIS_FREE_LIMIT ? 0 : Math.max(grossRevenue * QRIS_FEE_RATE, 0);
 };
 
 export const getOrderIncomeDeduction = (
