@@ -2,6 +2,7 @@
 export {
   getPaymentSourceGap,
   getPaymentSourceGapReasons,
+  getPaymentSourceGapSpending,
   startPaymentSourceMatch,
   updatePaymentSourceActuals,
 } from "../../https";

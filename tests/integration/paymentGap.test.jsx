@@ -8,6 +8,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   ...(await importOriginal()),
   getPaymentSourceGap: vi.fn(),
   getPaymentSourceGapReasons: vi.fn(),
+  getPaymentSourceGapSpending: vi.fn(),
   startPaymentSourceMatch: vi.fn(),
   updatePaymentSourceActuals: vi.fn(),
 }));
@@ -170,7 +171,7 @@ describe("Gap Rekening", () => {
 
     // The typed uang masuk counts; the POS figure stays readable next to it.
     // The saldo of Uang Tunai and Rek. Penjualan is there every month.
-    expect(screen.getAllByRole("columnheader").slice(4, 7).map((head) => head.textContent)).toEqual([
+    expect(within(screen.getByRole("table", { name: /^Gap Rek. Penjualan/ })).getAllByRole("columnheader").slice(4, 7).map((head) => head.textContent)).toEqual([
       "Saldo Uang Tunai", "Saldo Rek. Penjualan", "Saldo Asli",
     ]);
     expect(cellsOf(rowOf("November 2026")).slice(0, 7)).toEqual([
@@ -287,6 +288,200 @@ describe("Gap Rekening", () => {
       "Rp 650.000Di POS Rp 700.000Sheet Rp 660.000", "Rp 700.000Sheet Rp 730.000", "-Rp 50.000Sheet -Rp 70.000Kenapa?",
     ]);
     expect(rowOf("Desember 2026")).not.toHaveTextContent("Sheet");
+  });
+
+  it("adds up the uang masuk of QRIS and of the kasir on cards, next to the sheet", async () => {
+    const cardOf = (label) => screen.getByText(label).closest("div").textContent;
+    const report = matched();
+    const [cashSource, salesSource] = report.data.data.sources;
+    api.getPaymentSourceGap.mockResolvedValue(report);
+    const { unmount } = renderWithProviders(<PaymentGapPage />, { auth: { role: "Admin" } });
+
+    expect(await screen.findByRole("heading", { name: "Uang Masuk November - Desember 2026" })).toBeInTheDocument();
+    // The sheet has nothing for December's QRIS nor for the kasir: no sheet total.
+    expect(cardOf("Total QRIS")).toBe("Total QRISRp 800.000");
+    expect(cardOf("Total Kasir (Tunai)")).toBe("Total Kasir (Tunai)Rp 100.000");
+    expect(cardOf("Total QRIS + Kasir")).toBe("Total QRIS + KasirRp 900.000");
+    unmount();
+
+    // A typed uang masuk counts instead of the POS one, and ShopeeFood never does.
+    const withSheet = (source, index, income, lines) => ({ ...source.months[index], income: lines || source.months[index].income, sheet: { income, spending: {}, incomeTotal: 0, spendingTotal: 0, gap: 0 } });
+    report.data.data.sources = [
+      { ...cashSource, months: [withSheet(cashSource, 0, { tunai: 100000 }), withSheet(cashSource, 1, { tunai: 0 })] },
+      {
+        ...salesSource,
+        months: [
+          withSheet(salesSource, 0, { qris: 510000, shopeefood: 150000 }, [income("qris", "QRIS", 500000, 505000), income("shopeefood", "ShopeeFood", 200000)]),
+          withSheet(salesSource, 1, { qris: 300000 }),
+        ],
+      },
+    ];
+    renderWithProviders(<PaymentGapPage />, { auth: { role: "Admin" } });
+    await screen.findByText("Total QRIS");
+    expect(cardOf("Total QRIS")).toBe("Total QRISRp 805.000Sheet Rp 810.000");
+    expect(cardOf("Total Kasir (Tunai)")).toBe("Total Kasir (Tunai)Rp 100.000Sheet Rp 100.000");
+    expect(cardOf("Total QRIS + Kasir")).toBe("Total QRIS + KasirRp 905.000Sheet Rp 910.000");
+  });
+
+  it("takes the uang keluar of Uang Tunai and Rek. Penjualan off their uang masuk, for the sheet and the POS", async () => {
+    const rowsOf = (title) =>
+      within(screen.getByRole("table", { name: `Sisa uang di ${title}` })).getAllByRole("row").map((row) =>
+        [...row.children].map((cell) => cell.textContent)
+      );
+    const report = matched();
+    const [cashSource, salesSource] = report.data.data.sources;
+    // Niskala pays, but takes in no sales: it has no part in it.
+    const niskala = {
+      id: 3, name: "Rek. Perusahaan Niskala", isActive: true, role: null,
+      months: ["2026-11", "2026-12"].map((key) => month(key, [income("lainnya", "Saldo Masuk", 0)], [{ label: "Operasional", amount: 900000 }], -900000)),
+    };
+    report.data.data.sources = [cashSource, salesSource, niskala];
+    api.getPaymentSourceGap.mockResolvedValue(report);
+    const { unmount } = renderWithProviders(<PaymentGapPage />, { auth: { role: "Admin" } });
+
+    expect(await screen.findByRole("heading", { name: "Sisa Uang November - Desember 2026" })).toBeInTheDocument();
+    expect(rowsOf("POS")).toEqual([
+      ["POS", "Uang Tunai", "Rek. Penjualan", "Total"],
+      ["Uang Masuk", "Rp 100.000", "Rp 950.000", "Rp 1.050.000"],
+      ["− Uang KeluarRincian", "Rp 40.000", "Rp 700.000", "Rp 740.000"],
+      ["= Sisa", "Rp 60.000", "Rp 250.000", "Rp 310.000"],
+    ]);
+    // The sheet has nothing for some months: no sum of only a part of them.
+    expect(screen.queryByRole("table", { name: "Sisa uang di Sheet" })).not.toBeInTheDocument();
+    unmount();
+
+    const withSheet = (source, figures) => ({
+      ...source,
+      months: source.months.map((row, index) => {
+        const [incomeTotal, spendingTotal] = figures[index];
+        return { ...row, sheet: { income: {}, spending: {}, incomeTotal, spendingTotal, gap: incomeTotal - spendingTotal } };
+      }),
+    });
+    report.data.data.sources = [
+      withSheet(cashSource, [[100000, 45000], [0, 0]]),
+      withSheet(salesSource, [[660000, 730000], [20000, 30000]]),
+      niskala,
+    ];
+    renderWithProviders(<PaymentGapPage />, { auth: { role: "Admin" } });
+    await screen.findByRole("table", { name: "Sisa uang di Sheet" });
+    expect(rowsOf("Sheet")).toEqual([
+      ["Sheet", "Uang Tunai", "Rek. Penjualan", "Total"],
+      ["Uang Masuk", "Rp 100.000", "Rp 680.000", "Rp 780.000"],
+      ["− Uang KeluarRincian", "Rp 45.000", "Rp 760.000", "Rp 805.000"],
+      ["= Sisa", "Rp 55.000", "-Rp 80.000", "-Rp 25.000"],
+    ]);
+  });
+
+  describe("Rincian of the uang keluar", () => {
+    const tabUrl = `${SHEET}601#gid=601`;
+    const bought = (name, sourceId, category, amount, extra) => ({
+      month: "2026-11", date: "2026-11-10", store: "Toko", name, sourceId, category, amount, ...extra,
+    });
+    const details = (changes = {}) => ({
+      data: {
+        success: true,
+        data: {
+          year: "2026",
+          hasSheet: true,
+          message: null,
+          months: [{ month: "2026-11", url: tabUrl, isReadable: true }, { month: "2026-12", url: null, isReadable: false }],
+          sheet: [
+            bought("Es Batu", 1, "Bahan Baku", 40000, { line: 12, url: `${tabUrl}&range=A12:I12` }),
+            bought("Token Listrik", 2, "Operasional", 130000, { line: 340, url: `${tabUrl}&range=A340:I340` }),
+            bought("Parkir", 1, "Operasional", 5000, { line: 341, url: `${tabUrl}&range=A341:I341` }),
+            ...Array.from({ length: 24 }, (_, index) =>
+              bought(`Kopi ${index + 1}`, 2, "Bahan Baku", 25000, { line: index + 20, url: `${tabUrl}&range=A${index + 20}` })
+            ),
+          ],
+          pos: [
+            bought("Kopi Arabika", 2, "Bahan Baku", 600000, { nota: 7, sheet: { lines: [20, 43], url: `${tabUrl}&range=A20:I43` } }),
+            bought("Listrik", 2, "Operasional", 100000, { nota: 8, sheet: null }),
+            { ...bought("Es Batu", 1, "Bahan Baku", 40000, { nota: 9, sheet: null }), month: "2026-12", date: "2026-12-02" },
+          ],
+          ...changes,
+        },
+      },
+    });
+    // The page with the sheet's figures for both rekening, and Rincian clicked.
+    const openDetails = async (title) => {
+      const report = matched();
+      const [cashSource, salesSource] = report.data.data.sources;
+      const sheetOf = (spending) => {
+        const spendingTotal = Object.values(spending).reduce((sum, amount) => sum + amount, 0);
+        return { income: {}, spending, incomeTotal: 0, spendingTotal, gap: -spendingTotal };
+      };
+      const withSheet = (source, spending) => ({
+        ...source, months: [{ ...source.months[0], sheet: sheetOf(spending) }, { ...source.months[1], sheet: sheetOf({}) }],
+      });
+      report.data.data.sources = [
+        withSheet(cashSource, { "Bahan Baku": 40000, Operasional: 0 }),
+        withSheet(salesSource, { "Bahan Baku": 600000, Operasional: 130000 }),
+      ];
+      api.getPaymentSourceGap.mockResolvedValue(report);
+      renderWithProviders(<PaymentGapPage />, { auth: { role: "Admin" } });
+      fireEvent.click(await screen.findByRole("button", { name: `Rincian uang keluar di ${title}` }));
+      return within(screen.getByRole("dialog", { name: "Uang Keluar November - Desember 2026" }));
+    };
+    const linesOf = (dialog) =>
+      within(dialog.getByRole("list", { name: "Uang keluar per kategori" })).getAllByRole("button", { expanded: false }).map((line) => line.textContent);
+
+    it("says per kategori what it went to, each barang with a link to its row in the sheet", async () => {
+      api.getPaymentSourceGapSpending.mockResolvedValue(details());
+      const dialog = await openDetails("Sheet");
+      expect(await dialog.findByText("Rp 775.000")).toBeInTheDocument();
+      expect(api.getPaymentSourceGapSpending).toHaveBeenCalledWith("2026");
+      expect(linesOf(dialog)).toEqual(["Bahan Baku25 barang · 83%Rp 640.000", "Operasional2 barang · 17%Rp 135.000"]);
+      // A month that could not be read, and rows SUMMARY leaves out, are said.
+      expect(dialog.getByText("Tab Desember di sheet tidak bisa dibaca.")).toBeInTheDocument();
+      expect(within(dialog.getByRole("region", { name: "Beda dengan SUMMARY" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual([
+        "November · Uang Tunai · OperasionalDi tab November Rp 5.000, di SUMMARY Rp 0",
+      ]);
+
+      fireEvent.click(dialog.getByRole("button", { name: /^Operasional/ }));
+      const link = dialog.getByRole("link", { name: "Baris 340 di sheet" });
+      expect(link).toHaveAttribute("href", `${tabUrl}&range=A340:I340`);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link.closest("li")).toHaveTextContent("Token Listrik10 Nov · Toko · Rek. Penjualan · Baris 340 di sheetRp 130.000");
+      // The biggest first, and not a whole year at once.
+      fireEvent.click(dialog.getByRole("button", { name: /^Bahan Baku/ }));
+      expect(dialog.getAllByRole("link")).toHaveLength(22);
+      fireEvent.click(dialog.getByRole("button", { name: "Lihat semua 25 barang" }));
+      expect(dialog.getAllByRole("link")).toHaveLength(27);
+
+      fireEvent.click(dialog.getByRole("button", { name: "Uang Tunai" }));
+      expect(linesOf(dialog)).toEqual(["Bahan Baku1 barang · 89%Rp 40.000", "Operasional1 barang · 11%Rp 5.000"]);
+      fireEvent.click(dialog.getByRole("button", { name: "November" }));
+      expect(dialog.getByRole("link", { name: "Tab November di sheet" })).toHaveAttribute("href", tabUrl);
+      fireEvent.click(dialog.getByRole("button", { name: "Desember" }));
+      expect(dialog.getByText("Tidak ada uang keluar.")).toBeInTheDocument();
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("shows the POS side with the rows of the sheet its notas are written in", async () => {
+      api.getPaymentSourceGapSpending.mockResolvedValue(details());
+      const dialog = await openDetails("POS");
+      expect(await dialog.findByText("Rp 740.000")).toBeInTheDocument();
+      fireEvent.click(dialog.getByRole("button", { name: /^Bahan Baku/ }));
+      fireEvent.click(dialog.getByRole("button", { name: /^Operasional/ }));
+      expect(dialog.getByRole("link", { name: "Baris 20-43 di sheet" }).closest("li")).toHaveTextContent("Kopi Arabika10 Nov · Toko · Rek. Penjualan · Nota #7");
+      expect(dialog.getByText("Listrik").closest("li")).toHaveTextContent("Nota #8 · Tidak ketemu di sheet");
+      // Of a month that could not be read nothing is claimed.
+      expect(dialog.getByText("Es Batu").closest("li")).toHaveTextContent(/Nota #9Rp 40\.000$/);
+    });
+
+    it("still shows the POS without a sheet, or when it can't be read, and tries again after an error", async () => {
+      const noSheet = { hasSheet: false, sheet: [], months: [{ month: "2026-11", url: null, isReadable: false }, { month: "2026-12", url: null, isReadable: false }] };
+      api.getPaymentSourceGapSpending
+        .mockRejectedValueOnce({ response: { data: { message: "Server sibuk." } } })
+        .mockResolvedValueOnce(details(noSheet));
+      const dialog = await openDetails("POS");
+      expect(await dialog.findByRole("alert")).toHaveTextContent("Server sibuk.");
+      fireEvent.click(dialog.getByRole("button", { name: "Coba lagi" }));
+      expect(await dialog.findByText("Rp 740.000")).toBeInTheDocument();
+      expect(dialog.queryByRole("group", { name: "Catatan" })).not.toBeInTheDocument();
+      expect(dialog.queryByText(/tidak bisa dibaca|Tidak ketemu/)).not.toBeInTheDocument();
+    });
   });
 
   it("shows the sheet's gap on the cards of Uang Tunai and Rek. Penjualan only", async () => {
@@ -610,7 +805,7 @@ describe("Gap Rekening", () => {
 
       // Another rekening keeps its own saldo next to those two; the sheet has none.
       fireEvent.click(screen.getByRole("button", { name: /Rek. Perusahaan Niskala/ }));
-      expect(screen.getAllByRole("columnheader").slice(4, 7).map((head) => head.textContent)).toEqual([
+      expect(within(screen.getByRole("table", { name: /^Gap Rek. Perusahaan Niskala/ })).getAllByRole("columnheader").slice(4, 7).map((head) => head.textContent)).toEqual([
         "Saldo Uang Tunai", "Saldo Rek. Penjualan", "Saldo Rek. Perusahaan Niskala",
       ]);
       expect(cellsOf(rowOf("November 2026"))[5]).toBe("-Rp 50.000");

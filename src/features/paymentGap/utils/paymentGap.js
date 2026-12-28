@@ -6,6 +6,13 @@
 export const formatMonth = (month) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString("id-ID", { timeZone: "UTC", month: "long", year: "numeric" });
 
+// "Juli - Desember 2026" for the months of one year.
+export const formatPeriod = (months) => {
+  if (!months.length) return "";
+  const [first, last] = [months[0], months.at(-1)].map(formatMonth);
+  return first === last ? last : `${first.split(" ")[0]} - ${last}`;
+};
+
 // "10 Feb" for "2026-02-10".
 export const formatDay = (date) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("id-ID", { timeZone: "UTC", day: "numeric", month: "short" });
@@ -81,6 +88,22 @@ const flowOf = (rows) => {
     pos: rows.reduce((total, row) => total + row[field], 0),
   });
   return { income: sum("incomeTotal"), spending: sum("spendingTotal") };
+};
+
+// "Rek. Penjualan" for "Rek. Penjualan (Mandiri)".
+export const shortName = (source) => source.name.replace(/\s*\(.*\)$/, "");
+
+// What Uang Tunai and Rek. Penjualan took in and paid in a year, and both
+// together: [{ name, income, spending }], amounts { sheet, pos } as in flowOf.
+// The other rekening take in no sales, so they have no part in it.
+export const salesFlows = (sources, year) => {
+  const flows = sources
+    .filter((source) => source.role)
+    .map((source) => ({ name: shortName(source), ...flowOf(yearView(source, year).rows) }));
+  const add = (field, side) =>
+    flows.some((flow) => flow[field][side] === null) ? null : flows.reduce((total, flow) => total + flow[field][side], 0);
+  const both = (field) => ({ sheet: add(field, "sheet"), pos: add(field, "pos") });
+  return [...flows, { name: "Total", income: both("income"), spending: both("spending") }];
 };
 
 // What Kenapa? asks about a gap, and about a saldo: where the months before
