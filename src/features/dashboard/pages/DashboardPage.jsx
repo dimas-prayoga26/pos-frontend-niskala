@@ -4,6 +4,7 @@ import { MdOutlineSettings } from "react-icons/md";
 import MenuTab from "../components/MenuTab";
 import MetricsTab from "../components/MetricsTab";
 import { ShoppingPage, StockManagement, usePurchaseDraftCount } from "../../inventory";
+import { PaymentGapPage } from "../../paymentGap";
 import RecapManagement from "../../../components/dashboard/RecapManagement";
 import { MemberStampCard, SettingsManagement } from "../../settings";
 import { useSelector } from "react-redux";
@@ -24,7 +25,7 @@ const Dashboard = () => {
   // Pengaturan → API.
   const loyalty = useLoyaltyEnabled();
   const showMembers = loyalty.enabled;
-  // Metrik and Pengeluaran are for admins; kasir open on Stok Bahan.
+  // Metrik, Pengeluaran and Gap Rekening are for admins; kasir open on Stok Bahan.
   const [activeTab, setActiveTab] = useState(isAdmin ? "metrics" : "stock");
   // Bahan baku a Catat Masak is short of ({ stockItemId, unit }): Belanja
   // Bahan opens Tambah Belanja with them. Any tab click drops them.
@@ -50,12 +51,13 @@ const Dashboard = () => {
 
   // Metrik holds Ringkasan and Menu Paling Laku, Menu the menus and every
   // promo, Member Stamp Card the stamp card's members, stamps and rewards;
-  // Pengaturan is the gear at the end of the bar. Metrik, Pengeluaran and
-  // Pengaturan: admins only; in Menu kasir add but change or delete nothing.
+  // Pengaturan is the gear at the end of the bar. Metrik, Pengeluaran, Gap
+  // Rekening and Pengaturan: admins only; in Menu kasir add but change or delete nothing.
   const tabs = [
     ...(isAdmin ? [{ key: "metrics", label: "Metrik" }] : []),
     { key: "stock", label: "Stok Bahan", badge: lowStockCount },
     ...(isAdmin ? [{ key: "shopping", label: "Pengeluaran", badge: draftCount }] : []),
+    ...(isAdmin ? [{ key: "payment-gap", label: "Gap Rekening" }] : []),
     { key: "menu", label: "Menu" },
     ...(showMembers ? [{ key: "members", label: "Member Stamp Card" }] : []),
     { key: "recap", label: "Rekap" },
@@ -126,6 +128,7 @@ const Dashboard = () => {
         />
       )}
       {activeTab === "shopping" && isAdmin && <ShoppingPage restockItems={restockItems} />}
+      {activeTab === "payment-gap" && isAdmin && <PaymentGapPage />}
       {activeTab === "menu" && (
         <MenuTab
           canManage={isAdmin}

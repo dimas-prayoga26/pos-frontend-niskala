@@ -211,6 +211,17 @@ export const addPaymentSource = (data) => axiosWrapper.post("/api/payment-source
 // Belanja paid from each source since `from` (YYYY-MM-DD): Dana Keluar (admin only).
 export const getPaymentSourceSpending = (from) =>
   axiosWrapper.get("/api/payment-source/spending", { params: { from } });
+// Gap Rekening (admin only): pemasukan, pengeluaran and gap per source and
+// month; and what was really received ({ income: { key: amount } }) and left
+// (balance) in one month, null empties a figure.
+export const getPaymentSourceGap = () => axiosWrapper.get("/api/payment-source/gap");
+export const updatePaymentSourceActuals = ({ id, month, ...data }) =>
+  axiosWrapper.put(`/api/payment-source/${id}/gap/${month}`, data);
+// Cocokkan dengan AI: reads the Google Sheet; the gap report says how far
+// it is. The reasons of a month (YYYY-MM) say why it is not what the sheet says.
+export const startPaymentSourceMatch = () => axiosWrapper.post("/api/payment-source/gap/match");
+export const getPaymentSourceGapReasons = (month) =>
+  axiosWrapper.get(`/api/payment-source/gap/reasons/${month}`);
 export const updatePaymentSource = ({ id, ...data }) =>
   axiosWrapper.put(`/api/payment-source/${id}`, data);
 export const getPaymentSourceMutations = ({ id, page = 1 }) =>

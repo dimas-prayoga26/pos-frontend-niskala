@@ -34,6 +34,10 @@ export const formatCurrency = (value) =>
 export const formatReceiptCurrency = (value) =>
   `Rp ${Math.round(Number(value) || 0).toLocaleString("id-ID")}`;
 
+// A saldo can be negative: "-Rp 7.000" rather than "Rp -7.000".
+export const formatSaldo = (value) =>
+  Number(value || 0) < 0 ? `-${formatReceiptCurrency(-Number(value))}` : formatReceiptCurrency(value);
+
 export const normalizeNominalInput = (value) =>
   String(value ?? "").replace(/\D/g, "");
 

@@ -142,4 +142,22 @@ describe("settings: API", () => {
       })
     );
   });
+
+  it("takes the link of a Google Sheet for Claude", async () => {
+    const claude = { ...loyalty(), code: "claude", name: "Claude (Gap Rekening)", baseUrl: "", hasKey: false, keyHint: "", isActive: false };
+    api.getIntegrations.mockResolvedValue(answer([loyalty(), claude]));
+    api.updateIntegration.mockResolvedValue(answer(claude));
+    await openApi();
+    const card = screen.getByRole("region", { name: "Claude (Gap Rekening)" });
+
+    expect(within(card).getByText("Belum ada API key: Cocokkan dengan AI tidak bisa dipakai.")).toBeInTheDocument();
+    const link = "https://docs.google.com/spreadsheets/d/abc/edit?gid=600#gid=600";
+    fireEvent.change(within(card).getByLabelText("Link Google Sheet (tab SUMMARY)"), { target: { value: link } });
+    fireEvent.change(within(card).getByLabelText("API Key"), { target: { value: "sk-ant-uji" } });
+    fireEvent.click(within(card).getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() =>
+      expect(api.updateIntegration).toHaveBeenCalledWith({ code: "claude", baseUrl: link, apiKey: "sk-ant-uji", isActive: true })
+    );
+  });
 });
