@@ -15,6 +15,7 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   getLoyaltyProgram: vi.fn(),
   getMenuItems: vi.fn(),
   getOrders: vi.fn(),
+  getPaymentSourceGap: vi.fn(async () => ({ data: { data: { months: [], sources: [] } } })),
   getPaymentSources: vi.fn(),
   getPurchaseDrafts: vi.fn(),
   getPurchaseNotas: vi.fn(),
@@ -73,7 +74,7 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     renderWithProviders(<Dashboard />, { preloadedState: user("Admin") });
     // Member Stamp Card shows once loyalty answered (set up in Pengaturan → API).
     expect(await screen.findByRole("button", { name: "Member Stamp Card" })).toBeInTheDocument();
-    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Pengeluaran", "Menu", "Member Stamp Card", "Rekap", "Pengaturan"]);
+    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Pengeluaran", "Gap Rekening", "Menu", "Member Stamp Card", "Rekap", "Pengaturan"]);
     expect(await screen.findByRole("button", { name: "Pengeluaran 2" })).toBeInTheDocument();
     // Nothing to restock: no badge, not a 0.
     expect(screen.getByRole("button", { name: "Stok Bahan" })).toBeInTheDocument();
@@ -229,8 +230,16 @@ describe("dashboard menus: Stok Bahan holds what is on hand, Belanja the purchas
     expect(within(card).queryByRole("button", { name: "Riwayat" })).not.toBeInTheDocument();
     expect(api.getLoyaltyProgram).not.toHaveBeenCalled();
     // No loyalty, no Member Stamp Card menu.
-    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Pengeluaran", "Menu", "Rekap", "Pengaturan"]);
+    expect(menuNames()).toEqual(["Metrik", "Stok Bahan", "Pengeluaran", "Gap Rekening", "Menu", "Rekap", "Pengaturan"]);
     api.getIntegrationStatus.mockResolvedValue({ data: { success: true, data: { loyalty: true } } });
+  });
+
+  it("opens Gap Rekening for an admin", async () => {
+    renderWithProviders(<Dashboard />, { preloadedState: user("Admin") });
+    expect(api.getPaymentSourceGap).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Gap Rekening" }));
+    expect(screen.getByRole("heading", { name: "Gap Rekening" })).toBeInTheDocument();
+    expect(await screen.findByText("Belum ada rekening.")).toBeInTheDocument();
   });
 
   it("opens Menu Items straight from Menu, with Promo next to it holding the stamp card", async () => {

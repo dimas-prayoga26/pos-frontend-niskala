@@ -1,8 +1,4 @@
-import { formatReceiptCurrency } from "../../../shared/lib/format";
-
-// Saldo can be negative: "-Rp 7.000" rather than "Rp -7.000".
-export const formatSaldo = (value) =>
-  Number(value || 0) < 0 ? `-${formatReceiptCurrency(-Number(value))}` : formatReceiptCurrency(value);
+export { formatSaldo } from "../../../shared/lib/format";
 
 const REFERENCE_LABELS = {
   manual: "Catat manual",

@@ -15,11 +15,27 @@ const errorMessage = (error, fallback) => error?.response?.data?.message || fall
 const inputClass =
   "mt-2 w-full rounded-lg border border-[#3a3a3a] bg-[#262626] px-4 py-2.5 text-sm text-[#f5f5f5] outline-none focus:border-[#a79981]";
 
+// What each service calls its URL, and what is off without it. claude reads a
+// Google Sheet for Dashboard → Gap Rekening.
+const SERVICES = {
+  loyalty: {
+    urlLabel: "URL API",
+    urlPlaceholder: "https://loyalty.domain.com/api/pos",
+    off: "semua fitur loyalty dinonaktifkan",
+  },
+  claude: {
+    urlLabel: "Link Google Sheet (tab SUMMARY)",
+    urlPlaceholder: "https://docs.google.com/spreadsheets/d/...",
+    off: "Cocokkan dengan AI tidak bisa dipakai",
+  },
+};
+const serviceOf = (integration) => SERVICES[integration.code] || SERVICES.loyalty;
+
 // What the card says under its name: the key's state, the end of the key.
 const statusOf = (integration) => {
   if (integration.keyUnreadable) return { warning: "API key tersimpan tidak bisa dibaca: isi ulang." };
-  if (!integration.hasKey) return { warning: "Belum ada API key: semua fitur loyalty dinonaktifkan." };
-  if (!integration.isActive) return { warning: "Nonaktif: semua fitur loyalty dinonaktifkan." };
+  if (!integration.hasKey) return { warning: `Belum ada API key: ${serviceOf(integration).off}.` };
+  if (!integration.isActive) return { warning: `Nonaktif: ${serviceOf(integration).off}.` };
   return { subtitle: `Aktif · key ••••${integration.keyHint}` };
 };
 
@@ -42,7 +58,7 @@ function IntegrationCard({ integration }) {
   const [testResult, setTestResult] = useState(null);
   const [isConfirmingRemove, setIsConfirmingRemove] = useState(false);
 
-  // Whatever depends on loyalty reads the new state.
+  // Whatever depends on the service reads the new state.
   const onSaved = (response, message) => {
     queryClient.setQueryData(["integrations"], (current) =>
       current
@@ -61,6 +77,7 @@ function IntegrationCard({ integration }) {
     queryClient.invalidateQueries({ queryKey: INTEGRATION_STATUS_KEY });
     queryClient.invalidateQueries({ queryKey: ["loyalty-program"] });
     queryClient.invalidateQueries({ queryKey: ["loyalty-customer"] });
+    queryClient.invalidateQueries({ queryKey: ["payment-gap"] });
     setApiKey(maskedKeyOf(response.data.data));
     setIsConfirmingRemove(false);
     enqueueSnackbar(message, { variant: "success" });
@@ -117,11 +134,11 @@ function IntegrationCard({ integration }) {
     >
       <form onSubmit={save} className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <label className="text-sm font-semibold text-[#ababab]">
-          URL API
+          {serviceOf(integration).urlLabel}
           <input
             value={baseUrl}
             onChange={(event) => setBaseUrl(event.target.value)}
-            placeholder="https://loyalty.domain.com/api/pos"
+            placeholder={serviceOf(integration).urlPlaceholder}
             className={inputClass}
           />
         </label>
