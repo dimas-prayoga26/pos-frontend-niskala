@@ -215,6 +215,9 @@ export const updatePaymentSourceActuals = ({ id, month, ...data }) =>
 export const startPaymentSourceMatch = () => axiosWrapper.post("/api/payment-source/gap/match");
 export const getPaymentSourceGapReasons = (month) =>
   axiosWrapper.get(`/api/payment-source/gap/reasons/${month}`);
+// What the uang keluar of a year (YYYY) went to, with links to the sheet.
+export const getPaymentSourceGapSpending = (year) =>
+  axiosWrapper.get(`/api/payment-source/gap/spending/${year}`);
 export const updatePaymentSource = ({ id, ...data }) =>
   axiosWrapper.put(`/api/payment-source/${id}`, data);
 export const getPaymentSourceMutations = ({ id, page = 1 }) =>

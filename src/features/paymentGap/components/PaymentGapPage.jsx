@@ -6,19 +6,25 @@ import { formatSaldo } from "../../../shared/lib/format";
 import { getPaymentSourceGap, startPaymentSourceMatch } from "../api";
 import {
   formatMonth,
+  formatPeriod,
   gapQuestion,
   offBy,
+  salesFlows,
   saldoOf,
   saldoQuestion,
   saldoSources,
+  shortName,
   sourceSummary,
   yearsOf,
   yearView,
 } from "../utils/paymentGap";
+import { salesTotals } from "../utils/gapSummary";
 import Difference from "./Difference";
 import GapSummaryDialog from "./GapSummaryDialog";
 import PaymentGapDialog from "./PaymentGapDialog";
+import RemainderCard from "./RemainderCard";
 import SheetFigure from "./SheetFigure";
+import SpendingDialog from "./SpendingDialog";
 import WhyButton from "./WhyButton";
 
 const saldoClass = (value) => (value < 0 ? "text-red-400" : "");
@@ -61,12 +67,15 @@ export default function PaymentGapPage() {
   // The modal: null, "open", "whenDone" while a run was started from here, or
   // the question it opens on (Kenapa? in the table).
   const [summary, setSummary] = useState(null);
+  // Rincian of the uang keluar: null, "sheet" or "pos".
+  const [spendingSide, setSpendingSide] = useState(null);
 
   const startMatch = useMutation({
     mutationFn: () => startPaymentSourceMatch(),
     onSuccess: (response) => {
       queryClient.setQueryData(["payment-gap"], response);
       queryClient.removeQueries({ queryKey: ["payment-gap-reasons"] });
+      queryClient.removeQueries({ queryKey: ["payment-gap-spending"] });
       setSummary("whenDone");
     },
     onError: (error) => enqueueSnackbar(errorMessage(error, "Pencocokan gagal dimulai."), { variant: "error" }),
@@ -85,9 +94,15 @@ export default function PaymentGapPage() {
   const match = data?.match;
   const isRunning = startMatch.isPending || match?.status === "running";
   const isSummaryOpen = summary === "whenDone" ? !isRunning && match?.status === "done" : Boolean(summary);
+  const totals = salesTotals(sources, year);
+  const flows = salesFlows(sources, year);
+  const { income: flowIncome, spending: flowSpending } = flows.at(-1);
+  const hasSheetFlows = flowIncome.sheet !== null && flowSpending.sheet !== null;
+  const shownMonths = view.rows.map((row) => row.month);
+  const period = formatPeriod(shownMonths);
   const saldos = saldoSources(sources, source).map((option) => ({
     source: option,
-    label: `Saldo ${option.name.replace(/\s*\(.*\)$/, "")}`,
+    label: `Saldo ${shortName(option)}`,
     opening: yearView(option, year).opening,
     byMonth: saldoOf(option),
   }));
@@ -165,7 +180,40 @@ export default function PaymentGapPage() {
         </p>
       ) : (
         <>
-          <div role="group" aria-label="Rekening" className="mt-3 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+          <section aria-labelledby="payment-gap-income-title" className="mt-3">
+            <h3 id="payment-gap-income-title" className="text-sm font-semibold text-[#ababab]">
+              Uang Masuk {period}
+            </h3>
+            <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+              {[
+                ["Total QRIS", totals.qris],
+                ["Total Kasir (Tunai)", totals.cash],
+                ["Total QRIS + Kasir", totals.both, "col-span-2 sm:col-span-1"],
+              ].map(([label, total, className = ""]) => (
+                <div key={label} className={`rounded-lg border border-[#333] bg-[#1f1f1f] p-3 sm:p-4 ${className}`}>
+                  <dt className="text-sm font-semibold text-[#ababab]">{label}</dt>
+                  <dd className="mt-1 tabular-nums">
+                    <span className="block text-base font-bold sm:text-xl">{formatSaldo(total.pos)}</span>
+                    <SheetFigure value={total.sheet} pos={total.pos} />
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <section aria-labelledby="payment-gap-remainder-title" className="mt-4">
+            <h3 id="payment-gap-remainder-title" className="text-sm font-semibold text-[#ababab]">
+              Sisa Uang {period}
+            </h3>
+            <div className="mt-2 grid gap-2 sm:gap-3 lg:grid-cols-2">
+              {hasSheetFlows && (
+                <RemainderCard title="Sheet" side="sheet" flows={flows} onDetails={() => setSpendingSide("sheet")} />
+              )}
+              <RemainderCard title="POS" side="pos" flows={flows} onDetails={() => setSpendingSide("pos")} />
+            </div>
+          </section>
+
+          <div role="group" aria-label="Rekening" className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
             {sources.map((option) => {
               const isActive = option === source;
               const { gap, sheetGap, lastChecked } = sourceSummary(option);
@@ -292,6 +340,14 @@ export default function PaymentGapPage() {
           year={year}
           question={typeof summary === "object" ? summary : null}
           onClose={() => setSummary(null)}
+        />
+      )}
+      {spendingSide && shownMonths.length > 0 && (
+        <SpendingDialog
+          sources={sources}
+          months={shownMonths}
+          firstSide={spendingSide}
+          onClose={() => setSpendingSide(null)}
         />
       )}
       {openRow && (

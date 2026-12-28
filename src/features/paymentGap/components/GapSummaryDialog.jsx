@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { FiArrowLeft, FiX } from "react-icons/fi";
+import { useRef, useState } from "react";
+import { FiArrowLeft } from "react-icons/fi";
 import { monthSummary, yearSummary } from "../utils/gapSummary";
 import { formatMonth, offBy } from "../utils/paymentGap";
+import DialogFrame, { Choices } from "./DialogFrame";
 import Difference from "./Difference";
 import GapReasons from "./GapReasons";
 import MoreOrLess from "./MoreOrLess";
@@ -354,69 +355,33 @@ export default function GapSummaryDialog({ data, year, question = null, onClose 
     scroller.current?.scrollTo?.(0, 0);
   };
 
-  useEffect(() => {
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-2 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="gap-summary-title"
-    >
-      <div className="flex max-h-full w-full max-w-6xl flex-col rounded-xl bg-[#1f1f1f] text-[#f5f5f5] shadow-xl">
-        <header className="flex items-center justify-between gap-3 px-4 pt-4 sm:px-5">
-          <h2 id="gap-summary-title" className="text-lg font-bold">
-            Pemasukan & Pengeluaran {year}
-          </h2>
-          <button
-            type="button"
-            aria-label="Tutup"
-            onClick={onClose}
-            className="rounded-lg p-2 text-xl text-[#ababab] hover:bg-[#333] hover:text-[#f5f5f5]"
-          >
-            <FiX aria-hidden="true" />
-          </button>
-        </header>
-        <div role="group" aria-label="Bulan" className="flex shrink-0 gap-2 overflow-x-auto scrollbar-hide px-4 py-3 sm:px-5">
-          {[null, ...months].map((item) => (
-            <button
-              key={item || "all"}
-              type="button"
-              aria-pressed={shownMonth === item}
-              onClick={() => {
-                setMonth(item);
-                setAsked([]);
-              }}
-              className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold ${
-                shownMonth === item ? "bg-[#a79981] text-[#101010]" : "bg-[#262626] text-[#ababab] hover:text-[#f5f5f5]"
-              }`}
-            >
-              {item ? shortMonth(item) : "Semua Bulan"}
-            </button>
-          ))}
-        </div>
-        {data.match?.status === "failed" && (
-          <p role="alert" className="px-4 pb-3 text-sm text-red-300 sm:px-5">{data.match.message}</p>
+    <DialogFrame id="gap-summary-title" title={`Pemasukan & Pengeluaran ${year}`} widthClass="max-w-6xl" onClose={onClose}>
+      <Choices
+        label="Bulan"
+        options={[null, ...months].map((item) => ({ value: item, label: item ? shortMonth(item) : "Semua Bulan" }))}
+        value={shownMonth}
+        onChange={(item) => {
+          setMonth(item);
+          setAsked([]);
+        }}
+        className="py-3"
+      />
+      {data.match?.status === "failed" && (
+        <p role="alert" className="px-4 pb-3 text-sm text-red-300 sm:px-5">{data.match.message}</p>
+      )}
+      <div
+        ref={scroller}
+        className="min-h-0 overflow-y-auto px-4 pb-5 sm:px-5 [scrollbar-color:#555_transparent] [scrollbar-width:thin]"
+      >
+        {why ? (
+          <WhyView why={why} sources={data.sources} onWhy={ask} onBack={() => setAsked((current) => current.slice(0, -1))} />
+        ) : month ? (
+          <MonthView data={data} month={month} onWhy={ask} />
+        ) : (
+          <YearView data={data} year={year} onWhy={ask} />
         )}
-        <div
-          ref={scroller}
-          className="min-h-0 overflow-y-auto px-4 pb-5 sm:px-5 [scrollbar-color:#555_transparent] [scrollbar-width:thin]"
-        >
-          {why ? (
-            <WhyView why={why} sources={data.sources} onWhy={ask} onBack={() => setAsked((current) => current.slice(0, -1))} />
-          ) : month ? (
-            <MonthView data={data} month={month} onWhy={ask} />
-          ) : (
-            <YearView data={data} year={year} onWhy={ask} />
-          )}
-        </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 }
