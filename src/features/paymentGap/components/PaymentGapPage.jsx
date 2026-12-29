@@ -9,6 +9,7 @@ import {
   formatPeriod,
   gapQuestion,
   offBy,
+  periodView,
   salesFlows,
   saldoOf,
   saldoQuestion,
@@ -16,9 +17,9 @@ import {
   shortName,
   sourceSummary,
   yearsOf,
-  yearView,
 } from "../utils/paymentGap";
 import { salesTotals } from "../utils/gapSummary";
+import { MonthChoices } from "./Choices";
 import Difference from "./Difference";
 import GapSummaryDialog from "./GapSummaryDialog";
 import PaymentGapDialog from "./PaymentGapDialog";
@@ -62,7 +63,7 @@ export default function PaymentGapPage() {
     refetchInterval: (query) => (query.state.data?.data?.data?.match?.status === "running" ? MATCHING_REFETCH_MS : false),
   });
   const queryClient = useQueryClient();
-  const [picked, setPicked] = useState({ source: null, year: null });
+  const [picked, setPicked] = useState({ source: null, year: null, month: null });
   const [openMonth, setOpenMonth] = useState(null);
   // The modal: null, "open", "whenDone" while a run was started from here, or
   // the question it opens on (Kenapa? in the table).
@@ -88,22 +89,23 @@ export default function PaymentGapPage() {
     sources.find((row) => idOf(row) === picked.source) || sources.find((row) => row.role === "sales") || sources[0];
   const years = yearsOf(data?.months);
   const year = years.includes(picked.year) ? picked.year : years[0];
-  const view = yearView(source, year);
+  // The filter: a month of that year, or null for all of them.
+  const months = periodView(source, year).rows.map((row) => row.month);
+  const month = months.includes(picked.month) ? picked.month : null;
+  const view = periodView(source, month || year);
   // From the refetched report, so the dialog never edits an old figure.
   const openRow = view.rows.find((row) => row.month === openMonth);
   const match = data?.match;
   const isRunning = startMatch.isPending || match?.status === "running";
   const isSummaryOpen = summary === "whenDone" ? !isRunning && match?.status === "done" : Boolean(summary);
-  const totals = salesTotals(sources, year);
-  const flows = salesFlows(sources, year);
+  const totals = salesTotals(sources, month || year);
+  const flows = salesFlows(sources, month || year);
   const { income: flowIncome, spending: flowSpending } = flows.at(-1);
   const hasSheetFlows = flowIncome.sheet !== null && flowSpending.sheet !== null;
-  const shownMonths = view.rows.map((row) => row.month);
-  const period = formatPeriod(shownMonths);
+  const period = formatPeriod(month ? [month] : months);
   const saldos = saldoSources(sources, source).map((option) => ({
     source: option,
     label: `Saldo ${shortName(option)}`,
-    opening: yearView(option, year).opening,
     byMonth: saldoOf(option),
   }));
 
@@ -180,7 +182,15 @@ export default function PaymentGapPage() {
         </p>
       ) : (
         <>
-          <section aria-labelledby="payment-gap-income-title" className="mt-3">
+          {months.length > 1 && (
+            <MonthChoices
+              months={months}
+              value={month}
+              onChange={(value) => setPicked((current) => ({ ...current, month: value }))}
+              className="mt-3"
+            />
+          )}
+          <section aria-labelledby="payment-gap-income-title" className="mt-4">
             <h3 id="payment-gap-income-title" className="text-sm font-semibold text-[#ababab]">
               Uang Masuk {period}
             </h3>
@@ -216,7 +226,7 @@ export default function PaymentGapPage() {
           <div role="group" aria-label="Rekening" className="mt-4 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
             {sources.map((option) => {
               const isActive = option === source;
-              const { gap, sheetGap, lastChecked } = sourceSummary(option);
+              const { gap, sheetGap, lastChecked } = sourceSummary(option, month);
               return (
                 <button
                   key={idOf(option)}
@@ -259,12 +269,18 @@ export default function PaymentGapPage() {
                 </tr>
               </thead>
               <tbody className="tabular-nums">
-                {view.opening !== null && (
+                {view.before && (
                   <tr className="border-t border-[#333] text-[#ababab]">
-                    <th scope="row" colSpan={4} className="p-3 font-normal">Sebelum {year}</th>
-                    {saldos.map(({ source: option, opening }) => (
-                      <td key={idOf(option)} className={`p-3 text-right ${saldoClass(opening)}`}>{formatSaldo(opening)}</td>
-                    ))}
+                    <th scope="row" colSpan={4} className="p-3 font-normal">Sebelum {month ? formatMonth(month) : year}</th>
+                    {saldos.map(({ source: option, byMonth }) => {
+                      const { pos, sheet } = byMonth.get(view.before);
+                      return (
+                        <td key={idOf(option)} className={`whitespace-nowrap p-3 text-right ${saldoClass(pos)}`}>
+                          {formatSaldo(pos)}
+                          <SheetFigure value={sheet} pos={pos} />
+                        </td>
+                      );
+                    })}
                     <td colSpan={3} />
                   </tr>
                 )}
@@ -320,15 +336,18 @@ export default function PaymentGapPage() {
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="border-t-2 border-[#444] bg-[#1f1f1f] font-bold tabular-nums">
-                <tr>
-                  <th scope="row" className="sticky left-0 bg-[#1f1f1f] p-3">Total {year}</th>
-                  <td className="whitespace-nowrap p-3 text-right">{formatSaldo(view.totals.income)}</td>
-                  <td className="whitespace-nowrap p-3 text-right">{formatSaldo(view.totals.spending)}</td>
-                  <td className={`whitespace-nowrap p-3 text-right ${saldoClass(view.totals.gap)}`}>{formatSaldo(view.totals.gap)}</td>
-                  <td colSpan={saldos.length + 3} />
-                </tr>
-              </tfoot>
+              {/* Of one month the row says it all. */}
+              {!month && (
+                <tfoot className="border-t-2 border-[#444] bg-[#1f1f1f] font-bold tabular-nums">
+                  <tr>
+                    <th scope="row" className="sticky left-0 bg-[#1f1f1f] p-3">Total {year}</th>
+                    <td className="whitespace-nowrap p-3 text-right">{formatSaldo(view.totals.income)}</td>
+                    <td className="whitespace-nowrap p-3 text-right">{formatSaldo(view.totals.spending)}</td>
+                    <td className={`whitespace-nowrap p-3 text-right ${saldoClass(view.totals.gap)}`}>{formatSaldo(view.totals.gap)}</td>
+                    <td colSpan={saldos.length + 3} />
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </>
@@ -338,15 +357,17 @@ export default function PaymentGapPage() {
         <GapSummaryDialog
           data={data}
           year={year}
+          firstMonth={month}
           question={typeof summary === "object" ? summary : null}
           onClose={() => setSummary(null)}
         />
       )}
-      {spendingSide && shownMonths.length > 0 && (
+      {spendingSide && months.length > 0 && (
         <SpendingDialog
           sources={sources}
-          months={shownMonths}
+          months={months}
           firstSide={spendingSide}
+          firstMonth={month}
           onClose={() => setSpendingSide(null)}
         />
       )}

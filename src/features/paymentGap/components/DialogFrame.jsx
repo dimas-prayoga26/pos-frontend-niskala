@@ -36,22 +36,3 @@ export default function DialogFrame({ id, title, widthClass, onClose, children }
     </div>
   );
 }
-
-// A row of choices, one of them pressed. options: [{ value, label }].
-export const Choices = ({ label, options, value, onChange, className = "" }) => (
-  <div role="group" aria-label={label} className={`flex shrink-0 gap-2 overflow-x-auto scrollbar-hide px-4 sm:px-5 ${className}`}>
-    {options.map((option) => (
-      <button
-        key={String(option.value)}
-        type="button"
-        aria-pressed={option.value === value}
-        onClick={() => onChange(option.value)}
-        className={`shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold ${
-          option.value === value ? "bg-[#a79981] text-[#101010]" : "bg-[#262626] text-[#ababab] hover:text-[#f5f5f5]"
-        }`}
-      >
-        {option.label}
-      </button>
-    ))}
-  </div>
-);

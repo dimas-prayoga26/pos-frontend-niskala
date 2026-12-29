@@ -1,7 +1,7 @@
 // The big modal of Gap Rekening: pemasukan and pengeluaran of a month laid out
 // and added up like the SUMMARY tab of the Google Sheet, its figures next to
 // those of the POS. sheet: null where the sheet says nothing.
-import { gapQuestion, yearView } from "./paymentGap";
+import { gapQuestion, periodView } from "./paymentGap";
 
 // As the sheet lists them.
 const CATEGORY_ORDER = ["Bahan Baku", "Peralatan", "Perlengkapan", "Operasional", "Promosi"];
@@ -77,9 +77,9 @@ export const monthSummary = (data, month) => {
 
 // What came in through QRIS and the kasir (Tunai) in a year, and both together:
 // each { sheet, pos }, sheet null when it has nothing for one of the months.
-export const salesTotals = (sources, year) => {
+export const salesTotals = (sources, period) => {
   const totalOf = (role, key) => {
-    const { rows } = yearView(sources.find((source) => source.role === role), year);
+    const { rows } = periodView(sources.find((source) => source.role === role), period);
     return withTotal(rows.flatMap(incomeLines).filter((line) => line.key === key)).total;
   };
   const qris = totalOf("sales", "qris");
@@ -96,10 +96,10 @@ const pair = (rows, field) => ({
 export const yearSummary = (data, year) => {
   const sales = data.sources.find((source) => source.role === "sales");
   const cash = data.sources.find((source) => source.role === "cash");
-  const cashRows = yearView(cash, year).rows;
+  const cashRows = periodView(cash, year).rows;
   // Per month, so a total that differs can be followed to its months.
   const byMonth = (field) => cashRows.map((row) => ({ month: row.month, ...pair([row], field) }));
-  const rows = yearView(sales, year).rows;
+  const rows = periodView(sales, year).rows;
   const channels = rows.flatMap((row) => incomeLines(row));
   const isLatest = cashRows.at(-1)?.month === data.months.at(-1);
 

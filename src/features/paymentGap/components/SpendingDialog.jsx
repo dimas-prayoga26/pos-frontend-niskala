@@ -5,7 +5,8 @@ import { getPaymentSourceGapSpending } from "../api";
 import { formatMonth, formatPeriod, shortName } from "../utils/paymentGap";
 import { outsideSummary, spendingGroups, spendingItem } from "../utils/spendingDetails";
 import { Fold, Item, listClass, SheetLink } from "./CauseList";
-import DialogFrame, { Choices } from "./DialogFrame";
+import Choices, { MonthChoices } from "./Choices";
+import DialogFrame from "./DialogFrame";
 
 const STALE_MS = 60 * 1000;
 const FIRST_ITEMS = 20;
@@ -98,12 +99,13 @@ const Spending = ({ details, side, source, month, sources }) => {
 
 // Rincian of Sisa Uang: what the uang keluar of Uang Tunai and Rek. Penjualan
 // went to, per kategori and barang, each with its row in the Google Sheet.
-// firstSide: "sheet" or "pos", the card it was opened from.
-export default function SpendingDialog({ sources, months, firstSide, onClose }) {
+// firstSide: "sheet" or "pos", the card it was opened from; firstMonth: the
+// month picked on the page (null: all of months).
+export default function SpendingDialog({ sources, months, firstSide, firstMonth = null, onClose }) {
   const year = months[0].slice(0, 4);
   const [side, setSide] = useState(firstSide);
   const [source, setSource] = useState(null);
-  const [month, setMonth] = useState(null);
+  const [month, setMonth] = useState(firstMonth);
   const report = useQuery({
     queryKey: ["payment-gap-spending", year],
     queryFn: () => getPaymentSourceGapSpending(year),
@@ -116,8 +118,8 @@ export default function SpendingDialog({ sources, months, firstSide, onClose }) 
 
   return (
     <DialogFrame id="gap-spending-title" title={`Uang Keluar ${formatPeriod(months)}`} widthClass="max-w-3xl" onClose={onClose}>
-      <div className="grid shrink-0 gap-2 py-3">
-        <div className="flex flex-wrap gap-y-2">
+      <div className="grid shrink-0 gap-2 px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap gap-x-8 gap-y-2">
           {(!details || details.hasSheet) && (
             <Choices
               label="Catatan"
@@ -136,12 +138,7 @@ export default function SpendingDialog({ sources, months, firstSide, onClose }) 
             onChange={setSource}
           />
         </div>
-        <Choices
-          label="Bulan"
-          options={[null, ...months].map((item) => ({ value: item, label: item ? shortMonth(item) : "Semua Bulan" }))}
-          value={month}
-          onChange={setMonth}
-        />
+        <MonthChoices months={months} value={month} onChange={setMonth} />
       </div>
       <div className="min-h-0 overflow-y-auto px-4 pb-5 sm:px-5 [scrollbar-color:#555_transparent] [scrollbar-width:thin]">
         {report.isPending ? (
