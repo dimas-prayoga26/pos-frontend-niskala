@@ -6,6 +6,13 @@ import { gapQuestion, periodView } from "./paymentGap";
 // As the sheet lists them.
 const CATEGORY_ORDER = ["Bahan Baku", "Peralatan", "Perlengkapan", "Operasional", "Promosi"];
 const CHANNEL_ORDER = ["tunai", "qris", "shopeefood", "gofood"];
+// What the first card of Uang Masuk can show, also in a month without orders.
+const SALES_CHANNELS = [
+  ["qris", "QRIS"],
+  ["shopeefood", "ShopeeFood"],
+  ["grabfood", "GrabFood"],
+  ["gofood", "GoFood"],
+];
 const rank = (order, value) => (order.includes(value) ? order.indexOf(value) : order.length);
 
 const sumOf = (rows, field) =>
@@ -75,16 +82,18 @@ export const monthSummary = (data, month) => {
   };
 };
 
-// What came in through QRIS and the kasir (Tunai) in a year, and both together:
-// each { sheet, pos }, sheet null when it has nothing for one of the months.
+// What came in through QRIS and each online platform in a period (channels:
+// [{ key, label, total }], QRIS first), through the kasir (Tunai), and through
+// QRIS and the kasir together: each total { sheet, pos }, sheet null when it has
+// nothing for one of the months.
 export const salesTotals = (sources, period) => {
   const totalOf = (role, key) => {
     const { rows } = periodView(sources.find((source) => source.role === role), period);
     return withTotal(rows.flatMap(incomeLines).filter((line) => line.key === key)).total;
   };
-  const qris = totalOf("sales", "qris");
+  const channels = SALES_CHANNELS.map(([key, label]) => ({ key, label, total: totalOf("sales", key) }));
   const cash = totalOf("cash", "tunai");
-  return { qris, cash, both: withTotal([qris, cash]).total };
+  return { channels, cash, both: withTotal([channels[0].total, cash]).total };
 };
 
 const pair = (rows, field) => ({

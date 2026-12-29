@@ -290,8 +290,10 @@ describe("Gap Rekening", () => {
     expect(rowOf("Desember 2026")).not.toHaveTextContent("Sheet");
   });
 
-  it("adds up the uang masuk of QRIS and of the kasir on cards, next to the sheet", async () => {
+  it("adds up the uang masuk of QRIS or a platform and of the kasir on cards, next to the sheet", async () => {
     const cardOf = (label) => screen.getByText(label).closest("div").textContent;
+    const picker = () => screen.getByRole("combobox", { name: "Uang masuk dari" });
+    const pickedCard = () => [picker().selectedOptions[0].textContent, picker().closest("div").querySelector("dd").textContent];
     const report = matched();
     const [cashSource, salesSource] = report.data.data.sources;
     api.getPaymentSourceGap.mockResolvedValue(report);
@@ -299,12 +301,12 @@ describe("Gap Rekening", () => {
 
     expect(await screen.findByRole("heading", { name: "Uang Masuk November - Desember 2026" })).toBeInTheDocument();
     // The sheet has nothing for December's QRIS nor for the kasir: no sheet total.
-    expect(cardOf("Total QRIS")).toBe("Total QRISRp 800.000");
+    expect(pickedCard()).toEqual(["Total QRIS", "Rp 800.000"]);
     expect(cardOf("Total Kasir (Tunai)")).toBe("Total Kasir (Tunai)Rp 100.000");
     expect(cardOf("Total QRIS + Kasir")).toBe("Total QRIS + KasirRp 900.000");
     unmount();
 
-    // A typed uang masuk counts instead of the POS one, and ShopeeFood never does.
+    // A typed uang masuk counts instead of the POS one, and ShopeeFood only when it is picked.
     const withSheet = (source, index, income, lines) => ({ ...source.months[index], income: lines || source.months[index].income, sheet: { income, spending: {}, incomeTotal: 0, spendingTotal: 0, gap: 0 } });
     report.data.data.sources = [
       { ...cashSource, months: [withSheet(cashSource, 0, { tunai: 100000 }), withSheet(cashSource, 1, { tunai: 0 })] },
@@ -318,9 +320,19 @@ describe("Gap Rekening", () => {
     ];
     renderWithProviders(<PaymentGapPage />, { auth: { role: "Admin" } });
     await screen.findByText("Total QRIS");
-    expect(cardOf("Total QRIS")).toBe("Total QRISRp 805.000Sheet Rp 810.000");
+    expect(pickedCard()).toEqual(["Total QRIS", "Rp 805.000Sheet Rp 810.000"]);
     expect(cardOf("Total Kasir (Tunai)")).toBe("Total Kasir (Tunai)Rp 100.000Sheet Rp 100.000");
     expect(cardOf("Total QRIS + Kasir")).toBe("Total QRIS + KasirRp 905.000Sheet Rp 910.000");
+
+    expect([...picker().options].map((option) => option.textContent)).toEqual([
+      "Total QRIS", "Total ShopeeFood", "Total GrabFood", "Total GoFood",
+    ]);
+    fireEvent.change(picker(), { target: { value: "shopeefood" } });
+    expect(pickedCard()).toEqual(["Total ShopeeFood", "Rp 200.000Sheet Rp 150.000"]);
+    expect(cardOf("Total QRIS + Kasir")).toBe("Total QRIS + KasirRp 905.000Sheet Rp 910.000");
+    // It stays picked in another month.
+    fireEvent.click(screen.getByRole("button", { name: "Desember" }));
+    expect(pickedCard()).toEqual(["Total ShopeeFood", "Rp 0"]);
   });
 
   it("takes the uang keluar of Uang Tunai and Rek. Penjualan off their uang masuk, for the sheet and the POS", async () => {

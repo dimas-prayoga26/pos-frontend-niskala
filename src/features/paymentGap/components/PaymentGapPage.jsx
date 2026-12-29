@@ -63,7 +63,7 @@ export default function PaymentGapPage() {
     refetchInterval: (query) => (query.state.data?.data?.data?.match?.status === "running" ? MATCHING_REFETCH_MS : false),
   });
   const queryClient = useQueryClient();
-  const [picked, setPicked] = useState({ source: null, year: null, month: null });
+  const [picked, setPicked] = useState({ source: null, year: null, month: null, channel: null });
   const [openMonth, setOpenMonth] = useState(null);
   // The modal: null, "open", "whenDone" while a run was started from here, or
   // the question it opens on (Kenapa? in the table).
@@ -99,6 +99,7 @@ export default function PaymentGapPage() {
   const isRunning = startMatch.isPending || match?.status === "running";
   const isSummaryOpen = summary === "whenDone" ? !isRunning && match?.status === "done" : Boolean(summary);
   const totals = salesTotals(sources, month || year);
+  const channel = totals.channels.find(({ key }) => key === picked.channel) || totals.channels[0];
   const flows = salesFlows(sources, month || year);
   const { income: flowIncome, spending: flowSpending } = flows.at(-1);
   const hasSheetFlows = flowIncome.sheet !== null && flowSpending.sheet !== null;
@@ -196,11 +197,27 @@ export default function PaymentGapPage() {
             </h3>
             <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
               {[
-                ["Total QRIS", totals.qris],
+                [
+                  <select
+                    key="channel"
+                    aria-label="Uang masuk dari"
+                    value={channel.key}
+                    onChange={(event) => setPicked((current) => ({ ...current, channel: event.target.value }))}
+                    className="-my-1 -ml-1 max-w-full rounded border border-[#444] bg-[#1f1f1f] px-1 py-0.5 outline-none focus:border-[#a79981]"
+                  >
+                    {totals.channels.map(({ key, label }) => (
+                      <option key={key} value={key}>
+                        Total {label}
+                      </option>
+                    ))}
+                  </select>,
+                  channel.total,
+                  "col-span-2 sm:col-span-1",
+                ],
                 ["Total Kasir (Tunai)", totals.cash],
-                ["Total QRIS + Kasir", totals.both, "col-span-2 sm:col-span-1"],
-              ].map(([label, total, className = ""]) => (
-                <div key={label} className={`rounded-lg border border-[#333] bg-[#1f1f1f] p-3 sm:p-4 ${className}`}>
+                ["Total QRIS + Kasir", totals.both],
+              ].map(([label, total, className = ""], index) => (
+                <div key={index} className={`rounded-lg border border-[#333] bg-[#1f1f1f] p-3 sm:p-4 ${className}`}>
                   <dt className="text-sm font-semibold text-[#ababab]">{label}</dt>
                   <dd className="mt-1 tabular-nums">
                     <span className="block text-base font-bold sm:text-xl">{formatSaldo(total.pos)}</span>
