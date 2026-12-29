@@ -33,6 +33,11 @@ describe("a platform in Kenapa?", () => {
       ["Potongan", "Rp 125.000 (50%)", "Rp 50.000 (20%)"],
       ["Uang masuk", "Rp 125.000", "Rp 200.000"],
     ]);
+    expect(cause.detail.notes).toEqual([
+      "Potongan di sheet = total order di POS − uang masuk di sheet: Rp 250.000 − Rp 125.000 = Rp 125.000 (50%).",
+      "Potongan di POS = yang diisi kasir di tiap order.",
+      "Pastikan potongannya di laporan keuangan ShopeeFood.",
+    ]);
     expect(shopee({ sheet: 225000 }).title).toBe("Potongan ShopeeFood lebih besar di POS");
   });
 
@@ -40,6 +45,7 @@ describe("a platform in Kenapa?", () => {
     expect(brief([shopee({ sheet: 300000 })])).toEqual([
       ["Order ShopeeFood di POS kurang", "Semua order di POS hanya Rp 250.000 sebelum potongan", 300000, 200000, -100000],
     ]);
+    expect(shopee({ sheet: 300000 }).detail.notes).toEqual([]);
     expect(shopee({ sheet: 0 }).title).toBe("ShopeeFood belum ada di sheet");
     expect(brief([shopee({ pos: 0, counted: 0, fee: 0, orders: 0 })])).toEqual([
       ["ShopeeFood belum ada di POS", "Tidak ada order bulan ini", 125000, 0, -125000],
