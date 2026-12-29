@@ -38,17 +38,17 @@ export const spendingLines = (row) => {
 // The years the report holds, newest first.
 export const yearsOf = (months = []) => [...new Set(months.map((month) => month.slice(0, 4)))].sort().reverse();
 
-// One rekening's rows of a year, the saldo it starts from (null when nothing
-// came before) and their totals.
-export const yearView = (source, year) => {
+// One rekening's rows of a period ("2026" or "2026-12"), the last month before
+// it, whose saldo it starts from (null when nothing came before), and the totals.
+export const periodView = (source, period) => {
   const months = source?.months || [];
-  const rows = months.filter((row) => row.month.startsWith(`${year}-`));
-  const before = months.filter((row) => row.month < `${year}-01`).at(-1);
+  const rows = months.filter((row) => row.month.startsWith(period));
+  const before = months.filter((row) => row.month < period).at(-1);
   const sum = (field) => rows.reduce((total, row) => total + row[field], 0);
 
   return {
     rows,
-    opening: before ? before.expectedBalance : null,
+    before: before?.month ?? null,
     totals: { income: sum("incomeTotal"), spending: sum("spendingTotal"), gap: sum("gap") },
   };
 };
@@ -68,12 +68,17 @@ export const saldoOf = (source) => {
 };
 
 // The rekening's card: its gap up to now, that of the sheet, and the last month
-// whose real saldo was typed (null when none was).
-export const sourceSummary = (source) => ({
-  gap: source.months.at(-1)?.expectedBalance || 0,
-  sheetGap: [...saldoOf(source).values()].filter((saldo) => saldo.sheet !== null).at(-1)?.sheet ?? null,
-  lastChecked: source.months.filter((row) => row.actualBalance !== null).at(-1) || null,
-});
+// whose real saldo was typed (null when none was). month: only that month.
+export const sourceSummary = (source, month = null) => {
+  const rows = month ? source.months.filter((row) => row.month === month) : source.months;
+  const lastChecked = rows.filter((row) => row.actualBalance !== null).at(-1) || null;
+  if (month) return { gap: rows[0]?.gap || 0, sheetGap: (source.role && rows[0]?.sheet?.gap) ?? null, lastChecked };
+  return {
+    gap: rows.at(-1)?.expectedBalance || 0,
+    sheetGap: [...saldoOf(source).values()].filter((saldo) => saldo.sheet !== null).at(-1)?.sheet ?? null,
+    lastChecked,
+  };
+};
 
 // The rekening whose saldo every month shows: Uang Tunai and Rek. Penjualan,
 // and the picked one when it is another.
@@ -93,13 +98,13 @@ const flowOf = (rows) => {
 // "Rek. Penjualan" for "Rek. Penjualan (Mandiri)".
 export const shortName = (source) => source.name.replace(/\s*\(.*\)$/, "");
 
-// What Uang Tunai and Rek. Penjualan took in and paid in a year, and both
+// What Uang Tunai and Rek. Penjualan took in and paid in a period, and both
 // together: [{ name, income, spending }], amounts { sheet, pos } as in flowOf.
 // The other rekening take in no sales, so they have no part in it.
-export const salesFlows = (sources, year) => {
+export const salesFlows = (sources, period) => {
   const flows = sources
     .filter((source) => source.role)
-    .map((source) => ({ name: shortName(source), ...flowOf(yearView(source, year).rows) }));
+    .map((source) => ({ name: shortName(source), ...flowOf(periodView(source, period).rows) }));
   const add = (field, side) =>
     flows.some((flow) => flow[field][side] === null) ? null : flows.reduce((total, flow) => total + flow[field][side], 0);
   const both = (field) => ({ sheet: add(field, "sheet"), pos: add(field, "pos") });
