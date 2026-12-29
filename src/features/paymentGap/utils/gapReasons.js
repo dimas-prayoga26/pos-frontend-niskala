@@ -96,11 +96,16 @@ const platformCause = ({ label, orders, fee, counted, sheet, doubles }, figures,
     ],
   };
   if (isCut) {
+    // The sheet has only what came in: its cut is worked out, that of the POS typed.
+    const origins = [
+      `Potongan di sheet = total order di POS − uang masuk di sheet: ${formatSaldo(gross)} − ${formatSaldo(sheet)} = ${formatSaldo(cut)} (${percent(cut, gross)}).`,
+      "Potongan di POS = yang diisi kasir di tiap order.",
+    ];
     return {
       title: `Potongan ${label} lebih ${figures.amount > 0 ? "kecil" : "besar"} di POS`,
       note: `Di sheet ${percent(cut, gross)}, di POS ${percent(fee, gross)}`,
       ...figures,
-      detail: { table, notes: [...notes, `Pastikan potongannya di laporan keuangan ${label}.`], link },
+      detail: { table, notes: [...origins, ...notes, `Pastikan potongannya di laporan keuangan ${label}.`], link },
     };
   }
   return sheet > 0
