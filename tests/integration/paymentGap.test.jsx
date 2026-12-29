@@ -372,6 +372,61 @@ describe("Gap Rekening", () => {
     ]);
   });
 
+  it("shows one month with the filter: cards, table and both modals", async () => {
+    const report = matched();
+    const [cashSource, salesSource] = report.data.data.sources;
+    const withSheet = (source, figures) => ({
+      ...source,
+      months: source.months.map((row, index) => {
+        const [incomeTotal, spendingTotal] = figures[index];
+        return { ...row, sheet: { income: {}, spending: {}, incomeTotal, spendingTotal, gap: incomeTotal - spendingTotal } };
+      }),
+    });
+    report.data.data.sources = [
+      withSheet(cashSource, [[100000, 45000], [0, 0]]),
+      withSheet(salesSource, [[660000, 730000], [320000, 30000]]),
+    ];
+    api.getPaymentSourceGap.mockResolvedValue(report);
+    api.getPaymentSourceGapSpending.mockReturnValue(new Promise(() => {}));
+    renderWithProviders(<PaymentGapPage />, { auth: { role: "Admin" } });
+
+    const filter = within(await screen.findByRole("group", { name: "Bulan" }));
+    const cards = within(screen.getByRole("group", { name: "Rekening" }));
+    const pressed = () => filter.getByRole("button", { pressed: true }).textContent;
+    const remainder = (title) => within(screen.getByRole("table", { name: `Sisa uang di ${title}` })).getByRole("row", { name: /= Sisa/ }).textContent;
+    expect(filter.getAllByRole("button").map((button) => button.textContent)).toEqual(["Semua Bulan", "November", "Desember"]);
+    expect(pressed()).toBe("Semua Bulan");
+    expect(cards.getByRole("button", { name: /Rek. Penjualan/ })).toHaveTextContent("Rp 250.000Sheet Rp 220.000");
+
+    fireEvent.click(filter.getByRole("button", { name: "Desember" }));
+    expect(screen.getByRole("heading", { name: "Uang Masuk Desember 2026" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sisa Uang Desember 2026" })).toBeInTheDocument();
+    expect(screen.getByText("Total QRIS").closest("div")).toHaveTextContent("Rp 300.000");
+    expect(remainder("POS")).toBe("= SisaRp 0Rp 300.000Rp 300.000");
+    expect(remainder("Sheet")).toBe("= SisaRp 0Rp 290.000Rp 290.000");
+    // The gap of that month alone; the real saldo typed in November is not of it.
+    expect(cards.getByRole("button", { name: /Rek. Penjualan/ })).toHaveTextContent(/Rp 300\.000Sheet Rp 290\.000$/);
+    // The table keeps the saldo of the months before, and needs no total.
+    expect(screen.queryByRole("rowheader", { name: "November 2026" })).not.toBeInTheDocument();
+    expect(cellsOf(rowOf("Sebelum Desember 2026")).slice(0, 2)).toEqual(["Rp 60.000Sheet Rp 55.000", "-Rp 50.000Sheet -Rp 70.000"]);
+    expect(cellsOf(rowOf("Desember 2026")).slice(0, 3)).toEqual(["Rp 300.000Sheet Rp 320.000", "Rp 0Sheet Rp 30.000", expect.stringMatching(/^Rp 300\.000Sheet Rp 290\.000/)]);
+    expect(screen.queryByRole("rowheader", { name: "Total 2026" })).not.toBeInTheDocument();
+
+    // Rincian and Lihat Hasil open on that month.
+    fireEvent.click(screen.getByRole("button", { name: "Rincian uang keluar di POS" }));
+    const details = within(screen.getByRole("dialog", { name: "Uang Keluar November - Desember 2026" }));
+    expect(details.getByRole("button", { name: "Desember" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(details.getByRole("button", { name: "Tutup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lihat Hasil" }));
+    const result = within(screen.getByRole("dialog", { name: "Pemasukan & Pengeluaran 2026" }));
+    expect(result.getByRole("button", { name: "Desember" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(result.getByRole("button", { name: "Tutup" }));
+
+    fireEvent.click(filter.getByRole("button", { name: "Semua Bulan" }));
+    expect(rowOf("Total 2026")).toBeInTheDocument();
+    expect(screen.queryByText(/^Sebelum/)).not.toBeInTheDocument();
+  });
+
   describe("Rincian of the uang keluar", () => {
     const tabUrl = `${SHEET}601#gid=601`;
     const bought = (name, sourceId, category, amount, extra) => ({

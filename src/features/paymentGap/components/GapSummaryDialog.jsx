@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { FiArrowLeft } from "react-icons/fi";
 import { monthSummary, yearSummary } from "../utils/gapSummary";
 import { formatMonth, offBy } from "../utils/paymentGap";
-import DialogFrame, { Choices } from "./DialogFrame";
+import { MonthChoices } from "./Choices";
+import DialogFrame from "./DialogFrame";
 import Difference from "./Difference";
 import GapReasons from "./GapReasons";
 import MoreOrLess from "./MoreOrLess";
@@ -340,8 +341,8 @@ const WhyView = ({ why, sources, onWhy, onBack }) => (
 // the formulas of the sheet's SUMMARY tab: all months, or one of them. Kenapa?
 // next to a figure that differs says why, with links to the sheet.
 // question: what was asked in the table of the page, answered first.
-export default function GapSummaryDialog({ data, year, question = null, onClose }) {
-  const [month, setMonth] = useState(question?.month || null);
+export default function GapSummaryDialog({ data, year, firstMonth = null, question = null, onClose }) {
+  const [month, setMonth] = useState(question?.month || firstMonth);
   // What was asked with Kenapa?, the last one on top.
   const [asked, setAsked] = useState(question ? [question] : []);
   const why = asked.at(-1);
@@ -357,15 +358,14 @@ export default function GapSummaryDialog({ data, year, question = null, onClose 
 
   return (
     <DialogFrame id="gap-summary-title" title={`Pemasukan & Pengeluaran ${year}`} widthClass="max-w-6xl" onClose={onClose}>
-      <Choices
-        label="Bulan"
-        options={[null, ...months].map((item) => ({ value: item, label: item ? shortMonth(item) : "Semua Bulan" }))}
+      <MonthChoices
+        months={months}
         value={shownMonth}
         onChange={(item) => {
           setMonth(item);
           setAsked([]);
         }}
-        className="py-3"
+        className="px-4 py-3 sm:px-5"
       />
       {data.match?.status === "failed" && (
         <p role="alert" className="px-4 pb-3 text-sm text-red-300 sm:px-5">{data.match.message}</p>
