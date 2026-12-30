@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { Fragment, useContext, useState } from "react";
 import { FiChevronDown, FiExternalLink } from "react-icons/fi";
 import { formatSaldo } from "../../../shared/lib/format";
+import { OpenNotaContext } from "../utils/openNota";
 import MoreOrLess from "./MoreOrLess";
 import Rupiah from "./Rupiah";
 
@@ -68,25 +69,42 @@ const CompareTable = ({ head, rows }) => (
 );
 
 export const listClass = "divide-y divide-[#333] text-sm";
-export const Item = ({ name, when, link, value }) => (
-  <li className="flex items-start justify-between gap-3 py-1.5">
-    <span className="min-w-0 break-words">
-      {name}
-      <span className="block text-xs text-[#ababab]">
-        {when}
-        {link && (
-          <>
-            {when && " · "}
-            <a href={link.url} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-[#d6c7ae] underline underline-offset-2">
-              {link.label} di sheet
-            </a>
-          </>
-        )}
+const linkClass = "whitespace-nowrap text-[#d6c7ae] underline underline-offset-2 hover:text-[#f5f5f5]";
+// notas: the nota it is on, each opens in Pengeluaran; link: its row in the
+// sheet, or missing: that it has none.
+export const Item = ({ name, when, notas = [], link, missing, value }) => {
+  const openNota = useContext(OpenNotaContext);
+  const about = [
+    when,
+    ...notas.map((nota) =>
+      openNota ? (
+        <button key={nota.id} type="button" title="Buka di Pengeluaran" onClick={() => openNota(nota)} className={linkClass}>
+          Nota #{nota.id}
+        </button>
+      ) : (
+        `Nota #${nota.id}`
+      )
+    ),
+    link ? (
+      <a href={link.url} target="_blank" rel="noopener noreferrer" className={linkClass}>
+        {link.label} di sheet
+      </a>
+    ) : (
+      missing
+    ),
+  ].filter(Boolean);
+  return (
+    <li className="flex items-start justify-between gap-3 py-1.5">
+      <span className="min-w-0 break-words">
+        {name}
+        <span className="block text-xs text-[#ababab]">
+          {about.map((part, index) => <Fragment key={index}>{index > 0 && " · "}{part}</Fragment>)}
+        </span>
       </span>
-    </span>
-    <span className="shrink-0 tabular-nums">{value}</span>
-  </li>
-);
+      <span className="shrink-0 tabular-nums">{value}</span>
+    </li>
+  );
+};
 
 // The belanja of a cause. They all go the same way, so the nominal will do; with
 // a sign when they do not.

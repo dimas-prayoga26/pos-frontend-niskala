@@ -19,6 +19,7 @@ import {
   yearsOf,
 } from "../utils/paymentGap";
 import { salesTotals } from "../utils/gapSummary";
+import { OpenNotaContext } from "../utils/openNota";
 import { MonthChoices } from "./Choices";
 import Difference from "./Difference";
 import GapSummaryDialog from "./GapSummaryDialog";
@@ -55,7 +56,9 @@ const SaldoCell = ({ saldo, label, onWhy }) => {
 // pengeluaran, the gap between them, the saldo of Uang Tunai and Rek. Penjualan
 // it leaves, and the real one. Cocokkan dengan AI (Claude) puts the Google Sheet's figures under them
 // and, once it is done, opens them all side by side in a big modal.
-export default function PaymentGapPage() {
+// onOpenNota(nota, place): opens a nota in Pengeluaran; place: what was open
+// here then, given back to open it again.
+export default function PaymentGapPage({ onOpenNota, place }) {
   const report = useQuery({
     queryKey: ["payment-gap"],
     queryFn: getPaymentSourceGap,
@@ -63,13 +66,15 @@ export default function PaymentGapPage() {
     refetchInterval: (query) => (query.state.data?.data?.data?.match?.status === "running" ? MATCHING_REFETCH_MS : false),
   });
   const queryClient = useQueryClient();
-  const [picked, setPicked] = useState({ source: null, year: null, month: null, channel: null });
-  const [openMonth, setOpenMonth] = useState(null);
+  const [picked, setPicked] = useState(place?.picked || { source: null, year: null, month: null, channel: null });
+  const [openMonth, setOpenMonth] = useState(place?.openMonth || null);
   // The modal: null, "open", "whenDone" while a run was started from here, or
   // the question it opens on (Kenapa? in the table).
-  const [summary, setSummary] = useState(null);
-  // Rincian of the uang keluar: null, "sheet" or "pos".
-  const [spendingSide, setSpendingSide] = useState(null);
+  const [summary, setSummary] = useState(place?.summary || null);
+  // Rincian of the uang keluar: null, or { side: "sheet" or "pos", source, month }.
+  const [spending, setSpending] = useState(place?.spending || null);
+  const openNota =
+    onOpenNota && ((nota, inside) => onOpenNota(nota, { picked, openMonth, summary, spending, ...inside }));
 
   const startMatch = useMutation({
     mutationFn: () => startPaymentSourceMatch(),
@@ -234,9 +239,9 @@ export default function PaymentGapPage() {
             </h3>
             <div className="mt-2 grid gap-2 sm:gap-3 lg:grid-cols-2">
               {hasSheetFlows && (
-                <RemainderCard title="Sheet" side="sheet" flows={flows} onDetails={() => setSpendingSide("sheet")} />
+                <RemainderCard title="Sheet" side="sheet" flows={flows} onDetails={() => setSpending({ side: "sheet", month })} />
               )}
-              <RemainderCard title="POS" side="pos" flows={flows} onDetails={() => setSpendingSide("pos")} />
+              <RemainderCard title="POS" side="pos" flows={flows} onDetails={() => setSpending({ side: "pos", month })} />
             </div>
           </section>
 
@@ -286,21 +291,6 @@ export default function PaymentGapPage() {
                 </tr>
               </thead>
               <tbody className="tabular-nums">
-                {view.before && (
-                  <tr className="border-t border-[#333] text-[#ababab]">
-                    <th scope="row" colSpan={4} className="p-3 font-normal">Sebelum {month ? formatMonth(month) : year}</th>
-                    {saldos.map(({ source: option, byMonth }) => {
-                      const { pos, sheet } = byMonth.get(view.before);
-                      return (
-                        <td key={idOf(option)} className={`whitespace-nowrap p-3 text-right ${saldoClass(pos)}`}>
-                          {formatSaldo(pos)}
-                          <SheetFigure value={sheet} pos={pos} />
-                        </td>
-                      );
-                    })}
-                    <td colSpan={3} />
-                  </tr>
-                )}
                 {view.rows.map((row) => (
                   <tr key={row.month} className="border-t border-[#333]">
                     <th scope="row" className="sticky left-0 whitespace-nowrap bg-[#262626] p-3 font-semibold">{formatMonth(row.month)}</th>
@@ -370,33 +360,29 @@ export default function PaymentGapPage() {
         </>
       )}
 
-      {isSummaryOpen && data && (
-        <GapSummaryDialog
-          data={data}
-          year={year}
-          firstMonth={month}
-          question={typeof summary === "object" ? summary : null}
-          onClose={() => setSummary(null)}
-        />
-      )}
-      {spendingSide && months.length > 0 && (
-        <SpendingDialog
-          sources={sources}
-          months={months}
-          firstSide={spendingSide}
-          firstMonth={month}
-          onClose={() => setSpendingSide(null)}
-        />
-      )}
-      {openRow && (
-        <PaymentGapDialog
-          key={`${idOf(source)}-${openRow.month}`}
-          source={source}
-          row={openRow}
-          sources={sources}
-          onClose={() => setOpenMonth(null)}
-        />
-      )}
+      <OpenNotaContext.Provider value={openNota || null}>
+        {isSummaryOpen && data && (
+          <GapSummaryDialog
+            data={data}
+            year={year}
+            firstMonth={month}
+            question={typeof summary === "object" ? summary : null}
+            onClose={() => setSummary(null)}
+          />
+        )}
+        {spending && months.length > 0 && (
+          <SpendingDialog sources={sources} months={months} first={spending} onClose={() => setSpending(null)} />
+        )}
+        {openRow && (
+          <PaymentGapDialog
+            key={`${idOf(source)}-${openRow.month}`}
+            source={source}
+            row={openRow}
+            sources={sources}
+            onClose={() => setOpenMonth(null)}
+          />
+        )}
+      </OpenNotaContext.Provider>
     </section>
   );
 }
