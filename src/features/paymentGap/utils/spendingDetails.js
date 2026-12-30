@@ -1,6 +1,6 @@
 // Rincian of Sisa Uang: what the page works out from the barang of a year
 // (GET /api/payment-source/gap/spending/:year).
-import { formatDay, isSame } from "./paymentGap";
+import { formatDay, isSame, notasOf } from "./paymentGap";
 
 const totalOf = (items) => items.reduce((total, item) => total + item.amount, 0);
 
@@ -51,9 +51,9 @@ export const spendingItem = (item, { side, sourceName, isReadable }) => {
   const isMissing = side === "pos" && isReadable && !item.sheet && item.nota;
   return {
     name: item.name,
-    when: [item.date && formatDay(item.date), item.store, sourceName, item.nota && `Nota #${item.nota}`, isMissing && "Tidak ketemu di sheet"]
-      .filter(Boolean)
-      .join(" · "),
+    when: [item.date && formatDay(item.date), item.store, sourceName].filter(Boolean).join(" · "),
+    notas: notasOf([item]),
     link,
+    missing: isMissing ? "Tidak ketemu di sheet" : null,
   };
 };

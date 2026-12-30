@@ -1,7 +1,7 @@
 // The big modal of Gap Rekening: pemasukan and pengeluaran of a month laid out
 // and added up like the SUMMARY tab of the Google Sheet, its figures next to
 // those of the POS. sheet: null where the sheet says nothing.
-import { gapQuestion, periodView } from "./paymentGap";
+import { gapQuestion, periodView, saldoQuestion } from "./paymentGap";
 
 // As the sheet lists them.
 const CATEGORY_ORDER = ["Bahan Baku", "Peralatan", "Perlengkapan", "Operasional", "Promosi"];
@@ -80,6 +80,22 @@ export const monthSummary = (data, month) => {
       ask: gapQuestion(sales.source, sales.row),
     },
   };
+};
+
+// A question of Kenapa? about uang keluar, a gap or a saldo with the figures of
+// now: a nota can have changed since it was asked.
+export const askAgain = (data, question) => {
+  const { scope, month, flow } = question;
+  if (!scope || scope.type === "income") return question;
+  if (scope.type === "gap") {
+    const source = data.sources.find(({ id }) => id === scope.source);
+    if (flow.label === "Saldo") return saldoQuestion(source, month);
+    return gapQuestion(source, source.months.find((row) => row.month === month));
+  }
+  const { spending, sources } = monthSummary(data, month);
+  const card = scope.source === "all" ? spending : sources.find(({ id }) => id === scope.source);
+  const total = scope.category ? card?.lines.find(({ key }) => key === scope.category) : card?.total;
+  return total ? { ...question, total, figure: total } : question;
 };
 
 // What came in through QRIS and each online platform in a period (channels:

@@ -139,7 +139,9 @@ const buildHandlers = (queryClient) => {
       "payment-sources",
       "payment-source-mutations",
       "payment-source-spending",
-      "payment-gap"
+      "payment-gap",
+      "payment-gap-reasons",
+      "payment-gap-spending"
     ),
     "platforms:changed": invalidate("order-platforms"),
     "recaps:changed": invalidate("recaps", "recap-meta"),

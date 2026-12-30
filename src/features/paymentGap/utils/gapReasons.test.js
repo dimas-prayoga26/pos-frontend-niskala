@@ -145,8 +145,8 @@ describe("the belanja in Kenapa?", () => {
     ]);
     expect(group.causes.reduce((sum, cause) => sum + cause.amount, 0)).toBe(-50000);
     expect(group.causes[0].detail.items.slice(0, 2)).toEqual([
-      { name: "Minyak", when: "10 Jul · nota #12", amount: -50000, link: { url: "#12", label: "Baris 12" } },
-      { name: "Udang", when: "10 Jul · nota #11", amount: -20000, link: { url: "#11", label: "Baris 11" } },
+      { name: "Minyak", when: "10 Jul", notas: [{ id: 12, category: "Bahan Baku", date: "2026-07-10" }], amount: -50000, link: { url: "#12", label: "Baris 12" } },
+      { name: "Udang", when: "10 Jul", notas: [{ id: 11, category: "Bahan Baku", date: "2026-07-10" }], amount: -20000, link: { url: "#11", label: "Baris 11" } },
     ]);
   });
 

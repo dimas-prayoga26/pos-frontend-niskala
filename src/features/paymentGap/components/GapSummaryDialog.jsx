@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { FiArrowLeft } from "react-icons/fi";
-import { monthSummary, yearSummary } from "../utils/gapSummary";
+import { askAgain, monthSummary, yearSummary } from "../utils/gapSummary";
+import { OpenNotaContext } from "../utils/openNota";
 import { formatMonth, offBy } from "../utils/paymentGap";
 import { MonthChoices } from "./Choices";
 import DialogFrame from "./DialogFrame";
@@ -294,6 +295,8 @@ const Figures = ({ total, flow }) => {
 
 // The answer to Kenapa?: the figure asked about, the months that make it differ
 // (of a total, or a saldo), then why.
+// Neither off nor a minus any more: a nota was corrected since it was asked.
+const isSettled = ({ total }) => !offBy(total) && !(total.sheet < 0 || total.pos < 0);
 const WhyView = ({ why, sources, onWhy, onBack }) => (
   <div className="mx-auto max-w-3xl">
     <button
@@ -304,8 +307,10 @@ const WhyView = ({ why, sources, onWhy, onBack }) => (
       <FiArrowLeft aria-hidden="true" /> Kembali
     </button>
     <h3 className="text-base font-bold">
-      Kenapa {why.title}
-      {why.month ? ` ${formatMonth(why.month)}` : ""} {offBy(why.total) ? "beda" : "minus"}?
+      {isSettled(why) ? "" : "Kenapa "}
+      {why.title}
+      {why.month ? ` ${formatMonth(why.month)}` : ""}{" "}
+      {isSettled(why) ? "sudah cocok" : offBy(why.total) ? "beda?" : "minus?"}
     </h3>
     {why.flow?.since && (
       <p className="mt-0.5 text-xs text-[#ababab]">Dijumlahkan dari {formatMonth(why.flow.since)}</p>
@@ -324,7 +329,7 @@ const WhyView = ({ why, sources, onWhy, onBack }) => (
         ))}
       </ul>
     )}
-    {why.scope && (
+    {why.scope && !isSettled(why) && (
       <GapReasons
         month={why.month}
         scope={why.scope}
@@ -345,7 +350,10 @@ export default function GapSummaryDialog({ data, year, firstMonth = null, questi
   const [month, setMonth] = useState(question?.month || firstMonth);
   // What was asked with Kenapa?, the last one on top.
   const [asked, setAsked] = useState(question ? [question] : []);
-  const why = asked.at(-1);
+  const why = asked.length ? askAgain(data, asked.at(-1)) : null;
+  // Back from a nota, the same question is open again.
+  const openNota = useContext(OpenNotaContext);
+  const openNotaFromHere = openNota && ((nota) => openNota(nota, { summary: why || "open" }));
   const scroller = useRef(null);
   const months = data.months.filter((item) => item.startsWith(`${year}-`));
   // Kenapa? can lead to another month than the one it was asked in.
@@ -375,7 +383,9 @@ export default function GapSummaryDialog({ data, year, firstMonth = null, questi
         className="min-h-0 overflow-y-auto px-4 pb-5 sm:px-5 [scrollbar-color:#555_transparent] [scrollbar-width:thin]"
       >
         {why ? (
-          <WhyView why={why} sources={data.sources} onWhy={ask} onBack={() => setAsked((current) => current.slice(0, -1))} />
+          <OpenNotaContext.Provider value={openNotaFromHere}>
+            <WhyView why={why} sources={data.sources} onWhy={ask} onBack={() => setAsked((current) => current.slice(0, -1))} />
+          </OpenNotaContext.Provider>
         ) : month ? (
           <MonthView data={data} month={month} onWhy={ask} />
         ) : (
