@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { formatSaldo } from "../../../shared/lib/format";
 import { getPaymentSourceGapSpending } from "../api";
+import { OpenNotaContext } from "../utils/openNota";
 import { formatMonth, formatPeriod, shortName } from "../utils/paymentGap";
 import { outsideSummary, spendingGroups, spendingItem } from "../utils/spendingDetails";
 import { Fold, Item, listClass, SheetLink } from "./CauseList";
@@ -99,13 +100,13 @@ const Spending = ({ details, side, source, month, sources }) => {
 
 // Rincian of Sisa Uang: what the uang keluar of Uang Tunai and Rek. Penjualan
 // went to, per kategori and barang, each with its row in the Google Sheet.
-// firstSide: "sheet" or "pos", the card it was opened from; firstMonth: the
-// month picked on the page (null: all of months).
-export default function SpendingDialog({ sources, months, firstSide, firstMonth = null, onClose }) {
+// first: { side, source, month } it opens on; side: "sheet" or "pos", the card it
+// was opened from; source and month: null for all of them.
+export default function SpendingDialog({ sources, months, first, onClose }) {
   const year = months[0].slice(0, 4);
-  const [side, setSide] = useState(firstSide);
-  const [source, setSource] = useState(null);
-  const [month, setMonth] = useState(firstMonth);
+  const [side, setSide] = useState(first.side);
+  const [source, setSource] = useState(first.source ?? null);
+  const [month, setMonth] = useState(first.month ?? null);
   const report = useQuery({
     queryKey: ["payment-gap-spending", year],
     queryFn: () => getPaymentSourceGapSpending(year),
@@ -115,6 +116,9 @@ export default function SpendingDialog({ sources, months, firstSide, firstMonth 
   const details = report.data?.data?.data;
   // Without a sheet there is only the POS to show.
   const shownSide = details && !details.hasSheet ? "pos" : side;
+  // Back from a nota, the same list is open again.
+  const openNota = useContext(OpenNotaContext);
+  const openNotaFromHere = openNota && ((nota) => openNota(nota, { spending: { side: shownSide, source, month } }));
 
   return (
     <DialogFrame id="gap-spending-title" title={`Uang Keluar ${formatPeriod(months)}`} widthClass="max-w-3xl" onClose={onClose}>
@@ -153,7 +157,9 @@ export default function SpendingDialog({ sources, months, firstSide, firstMonth 
         ) : (
           <>
             {details.message && <p role="alert" className="pb-3 text-sm text-[#f6b100]">{details.message}</p>}
-            <Spending details={details} side={shownSide} source={source} month={month} sources={sources} />
+            <OpenNotaContext.Provider value={openNotaFromHere}>
+              <Spending details={details} side={shownSide} source={source} month={month} sources={sources} />
+            </OpenNotaContext.Provider>
           </>
         )}
       </div>

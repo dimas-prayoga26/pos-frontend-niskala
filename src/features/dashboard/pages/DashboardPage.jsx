@@ -33,6 +33,9 @@ const Dashboard = () => {
   // A recipe bahan the menu form did not find ({ kind, name }): Stok Bahan
   // opens its Tambah form. Any tab click drops it.
   const [createStockItem, setCreateStockItem] = useState(null);
+  // A nota opened from Gap Rekening ({ nota, place }): Pengeluaran opens its
+  // detail, and leads back to that place. Any tab click drops it.
+  const [gapVisit, setGapVisit] = useState(null);
 
   const { data: stockItemsRes } = useQuery({
     queryKey: ["stock-items"],
@@ -71,6 +74,7 @@ const Dashboard = () => {
     setActiveTab(tabKey);
     setRestockItems(null);
     setCreateStockItem(null);
+    setGapVisit(null);
   };
 
   return (
@@ -127,8 +131,22 @@ const Dashboard = () => {
           }
         />
       )}
-      {activeTab === "shopping" && isAdmin && <ShoppingPage restockItems={restockItems} />}
-      {activeTab === "payment-gap" && isAdmin && <PaymentGapPage />}
+      {activeTab === "shopping" && isAdmin && (
+        <ShoppingPage
+          restockItems={restockItems}
+          nota={gapVisit?.nota}
+          onBackToGap={gapVisit ? () => setActiveTab("payment-gap") : undefined}
+        />
+      )}
+      {activeTab === "payment-gap" && isAdmin && (
+        <PaymentGapPage
+          place={gapVisit?.place}
+          onOpenNota={(nota, place) => {
+            setGapVisit({ nota, place });
+            setActiveTab("shopping");
+          }}
+        />
+      )}
       {activeTab === "menu" && (
         <MenuTab
           canManage={isAdmin}

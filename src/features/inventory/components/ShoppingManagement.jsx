@@ -11,7 +11,7 @@ import usePurchaseNotaActions from "../hooks/usePurchaseNotaActions";
 import { DEFAULT_PERIOD, PERIOD_OPTIONS, periodRange, rangeLabel, rangeParams } from "../utils/periods";
 import { exportRekapToExcel, fetchAllNotas, openPrintWindow, printRekap } from "../utils/purchaseExport";
 import { strukAsNota } from "../utils/belanjaStruk";
-import { ASSET_CATEGORY, BELANJA_HISTORY, HISTORY_TABS, HISTORY_VIEWS, PURCHASE_KINDS, historyTabOf } from "../utils/purchaseKinds";
+import { ASSET_CATEGORY, BELANJA_HISTORY, HISTORY_TABS, HISTORY_VIEWS, PURCHASE_KINDS, historyTabOf, kindKeyOfCategory } from "../utils/purchaseKinds";
 import PurchaseDraftsPanel from "./shopping/PurchaseDraftsPanel";
 import PurchaseFormDialog from "./shopping/PurchaseFormDialog";
 import PurchaseHistoryDialog from "./shopping/PurchaseHistoryDialog";
@@ -51,8 +51,9 @@ const toggleClass = (active) =>
 // spending of the period per kind. Admins
 // only (the menu is hidden from kasir). See SHOPPING.md in pos-backend.
 // restockItems ({ stockItemId, unit }) open Tambah Belanja at once with
-// a line for each.
-export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS, isAdmin, restockItems }) {
+// a line for each. nota ({ id, category, date }, category as in Tambah Belanja)
+// opens its Detail Struk at once, over the belanja of its day.
+export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS, isAdmin, restockItems, nota }) {
   const [showForm, setShowForm] = useState(() => Boolean(restockItems?.length));
   // History (admins): the activity log of every purchase line.
   const [showActivityLog, setShowActivityLog] = useState(false);
@@ -62,8 +63,11 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
   // Semua lists struk of both kinds, Per Struk only.
   const isAllTab = historyTab.kindKey === BELANJA_HISTORY.key;
   const listKind = isAllTab ? BELANJA_HISTORY : PURCHASE_KINDS[historyTab.kindKey];
-  // The nota whose Detail Struk is open (Per Struk): { kindKey, id }.
-  const [openNotaRef, setOpenNotaRef] = useState(null);
+  // The nota whose Detail Struk is open (Per Struk): { kindKey, id }; isSought:
+  // its page is still to be found.
+  const [openNotaRef, setOpenNotaRef] = useState(() =>
+    nota ? { kindKey: kindKeyOfCategory(nota.category), id: nota.id, isSought: true } : null
+  );
   // The nota whose bukti are open: { kindKey, id }.
   const [receiptRef, setReceiptRef] = useState(null);
   // The kind of nota the dialogs work on: the tab's, or on Semua the kind of
@@ -71,8 +75,8 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
   const historyKind = isAllTab
     ? PURCHASE_KINDS[openNotaRef?.kindKey || receiptRef?.kindKey || "raw"]
     : PURCHASE_KINDS[historyTab.kindKey];
-  const [period, setPeriod] = useState(DEFAULT_PERIOD);
-  const [customRange, setCustomRange] = useState({ from: "", to: "" });
+  const [period, setPeriod] = useState(nota ? "custom" : DEFAULT_PERIOD);
+  const [customRange, setCustomRange] = useState({ from: nota?.date || "", to: nota?.date || "" });
   const [isExporting, setIsExporting] = useState(false);
   // Every tab, Peralatan included, lists the nota of the selected period.
   const range = periodRange(period, customRange);
@@ -233,10 +237,20 @@ export default function ShoppingManagement({ stockItems, supplyItems = NO_ITEMS,
     };
   }, [isDialogOpen]);
 
-  // The open nota left the page (another period, search or page): close it.
+  // The open nota left the page (another period, search or page): close it. One
+  // opened from elsewhere is looked for on the next pages of its day first.
   useEffect(() => {
-    if (openNotaRef && !openNota && !history.isFetching) setOpenNotaRef(null);
-  }, [history.isFetching, openNota, openNotaRef]);
+    if (!openNotaRef || history.isFetching) return;
+    const { isSought, ...ref } = openNotaRef;
+    if (openNota) {
+      if (isSought) setOpenNotaRef(ref);
+    } else if (isSought && page < totalPages) {
+      setPage(page + 1);
+    } else {
+      if (isSought && !history.isError) enqueueSnackbar(`Nota #${ref.id} tidak ditemukan.`, { variant: "info" });
+      setOpenNotaRef(null);
+    }
+  }, [history.isError, history.isFetching, openNota, openNotaRef, page, setPage, totalPages]);
 
   // The barang opened from a nota lost its last line, or could not be loaded.
   useEffect(() => {

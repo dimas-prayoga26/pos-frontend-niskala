@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { formatSaldo } from "../../../shared/lib/format";
 import { getPaymentSourceGapReasons } from "../api";
 import { causesOf } from "../utils/gapReasons";
-import { formatDay, formatMonth } from "../utils/paymentGap";
+import { formatDay, formatMonth, notasOf } from "../utils/paymentGap";
 import CauseList, { Fold, Item, listClass, SheetLink } from "./CauseList";
 
 const STALE_MS = 60 * 1000;
@@ -31,11 +31,12 @@ const Minus = ({ side, figures, biggest, isOpenAtFirst }) => (
         <div>
           <h5 className="text-xs font-bold text-[#ababab]">Pengeluaran terbesar</h5>
           <ul className={listClass}>
-            {biggest.map(({ name, date, category, amount, line, url }, index) => (
+            {biggest.map(({ name, date, category, amount, nota, line, url }, index) => (
               <Item
                 key={index}
                 name={name}
                 when={[date && formatDay(date), category].filter(Boolean).join(" · ")}
+                notas={notasOf([{ nota, category, date }])}
                 link={url && { url, label: `Baris ${line}` }}
                 value={formatSaldo(amount)}
               />

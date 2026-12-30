@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../../src/https/index";
+import Dashboard from "../../src/features/dashboard/pages/DashboardPage";
 import { PaymentGapPage } from "../../src/features/paymentGap";
 import { renderWithProviders } from "../renderWithProviders";
 
@@ -11,7 +12,20 @@ vi.mock("../../src/https/index", async (importOriginal) => ({
   getPaymentSourceGapSpending: vi.fn(),
   startPaymentSourceMatch: vi.fn(),
   updatePaymentSourceActuals: vi.fn(),
+  // Pengeluaran, where a nota opens.
+  getBelanjaNotas: vi.fn(),
+  getIntegrationStatus: vi.fn(async () => ({ data: { success: true, data: { loyalty: false } } })),
+  getMerks: vi.fn(async () => ({ data: { data: [] } })),
+  getPaymentSources: vi.fn(async () => ({ data: { data: [] } })),
+  getPurchaseDrafts: vi.fn(async () => ({ data: { data: [] } })),
+  getShoppingSummary: vi.fn(async () => ({ data: { data: null } })),
+  getShoppingSuppliers: vi.fn(async () => ({ data: { data: [] } })),
+  getStockItems: vi.fn(async () => ({ data: { data: [] } })),
+  getSupplyItems: vi.fn(async () => ({ data: { data: [] } })),
+  getSupplyPurchaseDrafts: vi.fn(async () => ({ data: { data: [] } })),
+  updatePostedNota: vi.fn(async () => ({ data: { success: true } })),
 }));
+vi.mock("../../src/components/dashboard/Metrics", () => ({ default: () => <p>Metrik</p> }));
 
 const income = (key, label, counted, actual = null) => ({ key, label, counted, actual });
 // A month as the backend sends it; expectedBalance is given, the rest adds up.
@@ -237,20 +251,20 @@ describe("Gap Rekening", () => {
     expect(screen.getByLabelText(/Saldo asli/)).toHaveValue("5.000");
   });
 
-  it("shows one year at a time, starting from the saldo of the years before", async () => {
+  it("shows one year at a time, the saldo counted on from the years before", async () => {
     const months = ["2026-11", "2026-12", "2027-01"];
     const next = month("2027-01", [income("qris", "QRIS", 100000), income("shopeefood", "ShopeeFood", 0)], [], 350000);
     api.getPaymentSourceGap.mockResolvedValue(answer([{ ...sales, months: [...sales.months, next] }], months));
     renderWithProviders(<PaymentGapPage />);
 
     expect(await screen.findByLabelText("Tahun")).toHaveValue("2027");
-    expect(cellsOf(rowOf("Sebelum 2027"))[0]).toBe("Rp 250.000");
+    expect(cellsOf(rowOf("Januari 2027"))[3]).toContain("Rp 350.000");
+    expect(screen.queryByText(/^Sebelum/)).not.toBeInTheDocument();
     expect(screen.queryByRole("rowheader", { name: "Desember 2026" })).not.toBeInTheDocument();
     expect(cellsOf(rowOf("Total 2027")).slice(0, 3)).toEqual(["Rp 100.000", "Rp 0", "Rp 100.000"]);
 
     fireEvent.change(screen.getByLabelText("Tahun"), { target: { value: "2026" } });
     expect(rowOf("Desember 2026")).toBeInTheDocument();
-    expect(screen.queryByText("Sebelum 2026")).not.toBeInTheDocument();
   });
 
   it("lets money of no known rekening only be looked at, and offers a retry when loading fails", async () => {
@@ -418,9 +432,9 @@ describe("Gap Rekening", () => {
     expect(remainder("Sheet")).toBe("= SisaRp 0Rp 290.000Rp 290.000");
     // The gap of that month alone; the real saldo typed in November is not of it.
     expect(cards.getByRole("button", { name: /Rek. Penjualan/ })).toHaveTextContent(/Rp 300\.000Sheet Rp 290\.000$/);
-    // The table keeps the saldo of the months before, and needs no total.
+    // The table holds that month alone: no row for the months before, no total.
     expect(screen.queryByRole("rowheader", { name: "November 2026" })).not.toBeInTheDocument();
-    expect(cellsOf(rowOf("Sebelum Desember 2026")).slice(0, 2)).toEqual(["Rp 60.000Sheet Rp 55.000", "-Rp 50.000Sheet -Rp 70.000"]);
+    expect(screen.queryByText(/^Sebelum/)).not.toBeInTheDocument();
     expect(cellsOf(rowOf("Desember 2026")).slice(0, 3)).toEqual(["Rp 300.000Sheet Rp 320.000", "Rp 0Sheet Rp 30.000", expect.stringMatching(/^Rp 300\.000Sheet Rp 290\.000/)]);
     expect(screen.queryByRole("rowheader", { name: "Total 2026" })).not.toBeInTheDocument();
 
@@ -436,7 +450,6 @@ describe("Gap Rekening", () => {
 
     fireEvent.click(filter.getByRole("button", { name: "Semua Bulan" }));
     expect(rowOf("Total 2026")).toBeInTheDocument();
-    expect(screen.queryByText(/^Sebelum/)).not.toBeInTheDocument();
   });
 
   describe("Rincian of the uang keluar", () => {
@@ -531,7 +544,7 @@ describe("Gap Rekening", () => {
       expect(await dialog.findByText("Rp 740.000")).toBeInTheDocument();
       fireEvent.click(dialog.getByRole("button", { name: /^Bahan Baku/ }));
       fireEvent.click(dialog.getByRole("button", { name: /^Operasional/ }));
-      expect(dialog.getByRole("link", { name: "Baris 20-43 di sheet" }).closest("li")).toHaveTextContent("Kopi Arabika10 Nov · Toko · Rek. Penjualan · Nota #7");
+      expect(dialog.getByRole("link", { name: "Baris 20-43 di sheet" }).closest("li")).toHaveTextContent("Kopi Arabika10 Nov · Toko · Rek. Penjualan · Nota #7 · Baris 20-43 di sheet");
       expect(dialog.getByText("Listrik").closest("li")).toHaveTextContent("Nota #8 · Tidak ketemu di sheet");
       // Of a month that could not be read nothing is claimed.
       expect(dialog.getByText("Es Batu").closest("li")).toHaveTextContent(/Nota #9Rp 40\.000$/);
@@ -689,7 +702,7 @@ describe("Gap Rekening", () => {
       ]);
       expect(totalOf(dialog, "uang keluar")).toBe("Total selisih uang keluarkurang Rp 30.000POS lebih sedikit");
       const reason = await openCause(dialog, "Listrik beda rekening");
-      expect(reason).toHaveTextContent("Listrik10 Nov · nota #879 · Baris 340 di sheetRp 25.000");
+      expect(reason).toHaveTextContent("Listrik10 Nov · Nota #879 · Baris 340 di sheetRp 25.000");
       expect(linkIn(reason)).toHaveAttribute("href", `${SHEET}601#gid=601&range=A340:I340`);
       expect(linkIn(reason)).toHaveAttribute("target", "_blank");
       expect(dialog.getByRole("link", { name: "Buka tabel di sheet" })).toHaveAttribute("href", `${SHEET}600#gid=600&range=I1:J9`);
@@ -887,6 +900,80 @@ describe("Gap Rekening", () => {
       fireEvent.click(dialog.getByRole("button", { name: "Kembali" }));
       expect(dialog.getByRole("region", { name: "Pendapatan November" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Kenapa Gap Desember 2026" })).not.toBeInTheDocument();
+    });
+
+    describe("a nota in it", () => {
+      const nota = (id, itemName, kind = "supply") => ({
+        id, kind, date: "2026-11-10", supplierName: "Toko Uji", paymentMethod: "Uang Tunai (Kasir)", total: 25000, subtotal: 25000,
+        shippingCost: 0, discountAmount: 0, taxAmount: 0, attachments: [], deletedItems: [],
+        items: [{ id: id * 10, itemName, quantity: 1, unitPrice: 25000, total: 25000, category: "Operasional" }],
+      });
+      const struk = (...parts) => ({ key: `${parts[0].kind}-${parts[0].id}`, date: "2026-11-10", supplierName: "Toko Uji", total: 25000, parts });
+      // 13 struk on that day, so two pages; bahan baku has a nota #879 too.
+      const pages = {
+        1: Array.from({ length: 10 }, (_, index) => struk(index ? nota(index, `Barang ${index}`) : nota(879, "Beras", "raw"))),
+        2: [struk(nota(879, "Listrik")), struk(nota(20, "Parkir")), struk(nota(21, "Galon"))],
+      };
+      const openInPengeluaran = async () => {
+        renderWithProviders(<Dashboard />, {
+          preloadedState: { user: { _id: 1, name: "Admin", email: "u", phone: "1", role: "Admin", isAuth: true } },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Gap Rekening" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Lihat Hasil" }));
+        const dialog = within(screen.getByRole("dialog"));
+        fireEvent.click(dialog.getByRole("button", { name: "November" }));
+        fireEvent.click(within(dialog.getByRole("region", { name: "Pengeluaran Rek. Penjualan (Mandiri)" })).getByRole("button", { name: "Kenapa Total" }));
+        const reason = await openCause(dialog, "Listrik beda rekening");
+        fireEvent.click(within(reason).getByRole("button", { name: "Nota #879" }));
+      };
+      beforeEach(() => {
+        api.getBelanjaNotas.mockImplementation(async ({ page }) => ({ data: { data: { struks: pages[page] || [], total: 13, page } } }));
+      });
+
+      it("opens its detail in Pengeluaran, on whichever page of its day, and leads back to the question", async () => {
+        await openInPengeluaran();
+        const detail = await screen.findByRole("dialog", { name: "Detail Struk #879 Toko Uji" });
+        expect(within(detail).getByText("Listrik")).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Pengeluaran" })).toHaveAttribute("aria-current", "page");
+        expect(api.getBelanjaNotas.mock.calls.map(([params]) => params)).toEqual([
+          { search: "", page: 1, from: "2026-11-10", to: "2026-11-10" },
+          { search: "", page: 2, from: "2026-11-10", to: "2026-11-10" },
+        ]);
+        fireEvent.click(within(detail).getByRole("button", { name: "Tutup" }));
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Kembali ke Gap Rekening" }));
+        const dialog = within(await screen.findByRole("dialog", { name: "Pemasukan & Pengeluaran 2026" }));
+        expect(dialog.getByRole("heading", { name: "Kenapa Pengeluaran Rek. Penjualan (Mandiri) November 2026 beda?" })).toBeInTheDocument();
+        expect(await dialog.findByText("Listrik beda rekening")).toBeInTheDocument();
+        // Any menu clicked ends the visit.
+        fireEvent.click(screen.getByRole("button", { name: "Pengeluaran" }));
+        expect(await screen.findByRole("heading", { name: "Pengeluaran" })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Kembali ke Gap Rekening" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      });
+
+      it("says so when it is no longer there, and shows that day", async () => {
+        const left = { ...pages, 2: pages[2].slice(1) };
+        api.getBelanjaNotas.mockImplementation(async ({ page }) => ({ data: { data: { struks: left[page], total: 12, page } } }));
+        await openInPengeluaran();
+        expect(await screen.findByText("Nota #879 tidak ditemukan.")).toBeInTheDocument();
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+        expect(screen.getByLabelText("Periode")).toHaveValue("custom");
+      });
+
+      it("says the figure agrees once the nota was corrected", async () => {
+        await openInPengeluaran();
+        const report = matched();
+        Object.assign(report.data.data.sources[1].months[0], { spendingTotal: 730000 });
+        Object.assign(report.data.data.sources[1].months[0].spending[1], { amount: 130000 });
+        api.getPaymentSourceGap.mockResolvedValue(report);
+        fireEvent.click(await screen.findByRole("button", { name: "Kembali ke Gap Rekening" }));
+        // What is known is shown at once, the figures of now right after.
+        const refreshed = await screen.findByRole("dialog", { name: "Pemasukan & Pengeluaran 2026" });
+        expect(await within(refreshed).findByRole("heading", { name: "Pengeluaran Rek. Penjualan (Mandiri) November 2026 sudah cocok" })).toBeInTheDocument();
+        expect(within(refreshed).queryByText("Belum ketemu penyebabnya.")).not.toBeInTheDocument();
+      });
     });
 
     it("offers no way to copy the sheet's figures into the POS", async () => {

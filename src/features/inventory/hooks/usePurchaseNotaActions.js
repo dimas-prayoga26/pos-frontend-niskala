@@ -16,6 +16,9 @@ const CHANGED_KEYS = [
   "payment-sources",
   "payment-source-mutations",
   "payment-source-spending",
+  "payment-gap",
+  "payment-gap-reasons",
+  "payment-gap-spending",
 ];
 
 // The Aksi of a posted nota (admins): Ubah (tanggal, toko, sumber pembayaran,

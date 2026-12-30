@@ -23,6 +23,9 @@ const usePurchaseItemActions = (kind = PURCHASE_KINDS.raw, { merkPayloadOf } = {
       queryClient.invalidateQueries({ queryKey: ["shopping-merks"] }),
       queryClient.invalidateQueries({ queryKey: ["payment-sources"] }),
       queryClient.invalidateQueries({ queryKey: ["payment-source-mutations"] }),
+      ...["payment-gap", "payment-gap-reasons", "payment-gap-spending"].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] })
+      ),
     ]);
   };
 

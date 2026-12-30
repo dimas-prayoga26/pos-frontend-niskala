@@ -38,17 +38,13 @@ export const spendingLines = (row) => {
 // The years the report holds, newest first.
 export const yearsOf = (months = []) => [...new Set(months.map((month) => month.slice(0, 4)))].sort().reverse();
 
-// One rekening's rows of a period ("2026" or "2026-12"), the last month before
-// it, whose saldo it starts from (null when nothing came before), and the totals.
+// One rekening's rows of a period ("2026" or "2026-12") and their totals.
 export const periodView = (source, period) => {
-  const months = source?.months || [];
-  const rows = months.filter((row) => row.month.startsWith(period));
-  const before = months.filter((row) => row.month < period).at(-1);
+  const rows = (source?.months || []).filter((row) => row.month.startsWith(period));
   const sum = (field) => rows.reduce((total, row) => total + row[field], 0);
 
   return {
     rows,
-    before: before?.month ?? null,
     totals: { income: sum("incomeTotal"), spending: sum("spendingTotal"), gap: sum("gap") },
   };
 };
@@ -141,6 +137,16 @@ export const saldoQuestion = (source, month) => {
     }),
   };
 };
+
+// The nota these barang are on, each once: [{ id, category, date }]. Bahan baku
+// and barang Lainnya are numbered apart, so the kategori goes with the number.
+export const notasOf = (rows) => [
+  ...new Map(
+    rows
+      .filter((row) => row.nota)
+      .map(({ nota, category, date }) => [`${category === "Bahan Baku"}|${nota}`, { id: nota, category, date }])
+  ).values(),
+];
 
 export const toInput = (value) => (value === null || value === undefined ? "" : String(Math.round(value)));
 

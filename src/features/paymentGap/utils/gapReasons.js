@@ -10,7 +10,7 @@
 // what applies: { notes, table: { head, rows }, orders, items, link }; a number
 // in a table is a Selisih.
 import { formatSaldo } from "../../../shared/lib/format";
-import { formatDay, isSame, offBy } from "./paymentGap";
+import { formatDay, isSame, notasOf, offBy } from "./paymentGap";
 
 // What the rounding of prices in the notas can add up to.
 const ROUNDING = 100;
@@ -186,9 +186,9 @@ const spendingCauses = (differences, scope, nameOf) => {
       name: namesOf(names),
       when: [
         date && formatDay(date),
-        pos.length && `nota #${unique(pos.map((row) => row.nota)).join(", #")}`,
         kind === "amount" && `sheet ${formatSaldo(totalOf(sheet))}, POS ${formatSaldo(totalOf(pos))}`,
       ].filter(Boolean).join(" · "),
+      notas: notasOf(pos),
       amount: moved,
       link: sheet.length ? { url, label: linesOf(sheet) } : null,
     });
